@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+  <link rel="stylesheet" href="https://appassets.androidplatform.net/assets/leaflet/leaflet.css"/>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #121214; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #map {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      width: 100vw; height: 100vh;
+      background: #121214;
+    }
+    .osm-dark-tiles { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%); }
+    .rv-marker {
+      width: 20px; height: 20px; border-radius: 50%;
+      border: 2.5px solid #fff; box-shadow: 0 0 12px rgba(0,0,0,0.75);
+    }
+    .tor-marker {
+      width: 26px; height: 26px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; border: 2px solid #fff;
+      box-shadow: 0 0 14px rgba(255,0,204,0.65);
+    }
+    .eta-pill {
+      background: rgba(18,18,20,0.92); color: #f4f4f5;
+      border: 1px solid #f38020; border-radius: 999px;
+      padding: 1px 6px; font-size: 10px; font-weight: 700;
+      white-space: nowrap; text-align: center;
+    }
+    .radar-chip {
+      background: rgba(21,21,24,0.92); color: #faad3f;
+      border: 1px solid #2c2c33; border-radius: 6px;
+      font-size: 10px; font-weight: 800; text-align: center;
+      line-height: 16px;
+    }
+    .leaflet-popup-content-wrapper {
+      background: #1a1a1e; color: #f4f4f5; border: 1px solid #2c2c33;
+      border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+    .leaflet-popup-tip { background: #1a1a1e; }
+    .leaflet-popup-content { margin: 10px 12px; font-size: 12px; line-height: 1.45; }
+    .leaflet-container a.leaflet-popup-close-button { color: #a1a1aa; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://appassets.androidplatform.net/assets/leaflet/leaflet.js"></script>
+  <script>
+    (function() {
+      'use strict';
+
+      const IEM_LOOP_OFFSETS = [
+        '-m50m','-m45m','-m40m','-m35m','-m30m','-m25m','-m20m','-m15m','-m10m','-m05m',''
+      ];
+
+      const STATE = {
+        basemap: 'esri_dark',
+        radarProduct: 'conus_loop',
+        radarSite: 'KSGF',
+        radarOpacity: 0.78,
+        frameIdx: 10,
+        pickMapMode: false,
+        lastPayload: null,
+        overlays: {
+          warnings: true, tornadoes: true, severeCores: false, cells: false,
+          watches: false, lsr: false, outlookTorn: false, rings: false, radars: false
+        }
+      };
+
+      const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+      const map = L.map('map', {
+        center: [36.5, -92.5],
+        zoom: 7,
+        zoomControl: false,
+        attributionControl: false,
+        preferCanvas: true
+      });
+
+      map.createPane('radarPane');
+      map.getPane('radarPane').style.zIndex = 250;
+      map.getPane('radarPane').style.pointerEvents = 'none';
+
+      map.createPane('labelsOverlay');
+      map.getPane('labelsOverlay').style.zIndex = 350;
+      map.getPane('labelsOverlay').style.pointerEvents = 'none';
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => map.invalidateSize(false)).observe(document.getElementById('map'));
+      }
+      setTimeout(() => map.invalidateSize(true), 250);
+      setTimeout(() => map.invalidateSize(true), 1000);
+
+      const layers = {
+        basemapBase: L.layerGroup().addTo(map),
+        basemapLabels: L.layerGroup().addTo(map),
+        radar: L.layerGroup().addTo(map),
+        outlookTorn: L.layerGroup(),
+        watches: L.layerGroup(),
+        warnings: L.layerGroup().addTo(map),
+        rings: L.layerGroup(),
+        radars: L.layerGroup(),
+        cells: L.layerGroup(),
+        severeCores: L.layerGroup(),
+        tornadoes: L.layerGroup().addTo(map),
+        lsr: L.layerGroup(),
+        locations: L.layerGroup().addTo(map)
+      };
+
+      let conusFrames = [];
+      let conusCacheBust = 0;
+      let activeSingleLayer = null;
+
+      function ensureConusFrame(idx) {
+        if (conusFrames[idx]) return conusFrames[idx];
+        const suffix = IEM_LOOP_OFFSETS[idx];
+        const tl = L.tileLayer(
+          `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${suffix}/{z}/{x}/{y}.png?_=${conusCacheBust}`,
+          { pane: 'radarPane', opacity: idx === STATE.frameIdx ? STATE.radarOpacity : 0, maxNativeZoom: 10, maxZoom: 18 }
+        ).addTo(layers.radar);
+        conusFrames[idx] = tl;
+        return tl;
+      }
+
+      function preloadHistoryFrames() {
+        if (STATE.radarProduct !== 'conus_loop') return;
+        for (let i = IEM_LOOP_OFFSETS.length - 2; i >= 0; i--) {
+          if (!conusFrames[i]) ensureConusFrame(i);
+        }
+      }
+
+      function setBasemap(style) {
+        STATE.basemap = style;
+        layers.basemapBase.clearLayers();
+        layers.basemapLabels.clearLayers();
+        if (style === 'esri_dark') {
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(layers.basemapBase);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.5, maxZoom: 18 }).addTo(layers.basemapLabels);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.92, maxZoom: 16 }).addTo(layers.basemapLabels);
+        } else if (style === 'osm_dark') {
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, className: 'osm-dark-tiles' }).addTo(layers.basemapBase);
+        } else if (style === 'esri_sat') {
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 }).addTo(layers.basemapBase);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.65, maxZoom: 18 }).addTo(layers.basemapLabels);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.92, maxZoom: 18 }).addTo(layers.basemapLabels);
+        } else {
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(layers.basemapBase);
+        }
+      }
+
+      function rebuildRadar() {
+        layers.radar.clearLayers();
+        conusFrames = [];
+        activeSingleLayer = null;
+
+        const prod = STATE.radarProduct;
+        const siteFull = (STATE.radarSite || 'KSGF').toUpperCase();
+        const siteLower = siteFull.toLowerCase();
+        const site3 = siteFull.length === 4 ? siteFull.slice(1) : siteFull;
+        const cb = Math.floor(Date.now() / 120000);
+
+        if (prod === 'conus_loop') {
+          conusCacheBust = cb;
+          conusFrames = new Array(IEM_LOOP_OFFSETS.length).fill(null);
+          // Load ONLY the active (LIVE) frame first so radar appears in <1s instead of queuing 110 invisible history tiles!
+          const liveLayer = ensureConusFrame(STATE.frameIdx);
+          liveLayer.once('load', () => {
+            setTimeout(preloadHistoryFrames, 600);
+          });
+          return;
+        }
+
+        const directWms = (ws, lyr) => L.tileLayer.wms(
+          `https://opengeo.ncep.noaa.gov/geoserver/${ws}/${lyr}/ows`,
+          { pane: 'radarPane', layers: lyr, format: 'image/png', transparent: true, version: '1.1.1', opacity: STATE.radarOpacity, _cb: cb }
+        ).addTo(layers.radar);
+
+        if (prod === 'mrms_cref') activeSingleLayer = directWms('conus', 'conus_cref_qcd');
+        else if (prod === 'mrms_tops') activeSingleLayer = directWms('conus', 'conus_neet_v18');
+        else if (prod === 'mrms_ptype') activeSingleLayer = directWms('conus', 'conus_pcpn_typ');
+        else if (prod === 'site_bref') activeSingleLayer = directWms(siteLower, `${siteLower}_sr_bref`);
+        else if (prod === 'site_bvel') activeSingleLayer = directWms(siteLower, `${siteLower}_sr_bvel`);
+        else if (prod === 'site_bdhc') activeSingleLayer = directWms(siteLower, `${siteLower}_bdhc`);
+        else if (prod === 'site_srv') {
+          activeSingleLayer = L.tileLayer(
+            `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::${site3}-N0S-0/{z}/{x}/{y}.png?_=${cb}`,
+            { pane: 'radarPane', opacity: STATE.radarOpacity, maxNativeZoom: 11, maxZoom: 18 }
+          ).addTo(layers.radar);
+        }
+      }
+
+      function syncOverlayVisibility() {
+        Object.keys(STATE.overlays).forEach((k) => {
+          const grp = layers[k];
+          if (!grp) return;
+          if (STATE.overlays[k] && !map.hasLayer(grp)) grp.addTo(map);
+          if (!STATE.overlays[k] && map.hasLayer(grp)) map.removeLayer(grp);
+        });
+      }
+
+      function warningStyle(cat) {
+        if (cat === 'tornado_emergency') return { color: '#ff00cc', weight: 3.5, fillColor: '#ff00cc', fillOpacity: 0.24 };
+        if (cat === 'tornado_warning') return { color: '#ff1744', weight: 2.8, fillColor: '#ff1744', fillOpacity: 0.18 };
+        if (cat === 'severe_warning') return { color: '#f38020', weight: 1.8, fillColor: '#f38020', fillOpacity: 0.08 };
+        if (cat === 'flash_flood_warning') return { color: '#22c55e', weight: 1.6, fillColor: '#22c55e', fillOpacity: 0.08 };
+        return { color: '#38bdf8', weight: 1.2, fillOpacity: 0.04 };
+      }
+
+      function renderCore(core, targetLayer, showEtaPills) {
+        const col = (core.intensity && core.intensity.color) || '#ef4444';
+        const isTor = core.kind === 'tornado_core' || core.tvs === 'TVS';
+
+        if (core.forecast_cone && core.forecast_cone.length > 3) {
+          L.polygon(core.forecast_cone, {
+            color: col, weight: 1.2, dashArray: '4,4', fillColor: col, fillOpacity: 0.14, interactive: false
+          }).addTo(targetLayer);
+        }
+
+        if (core.forecast_track && core.forecast_track.length) {
+          const pts = [[core.lat, core.lon], ...core.forecast_track.map((p) => [p.lat, p.lon])];
+          L.polyline(pts, { color: col, weight: isTor ? 2.4 : 1.6, opacity: 0.88, interactive: false }).addTo(targetLayer);
+          core.forecast_track.forEach((p) => {
+            L.circleMarker([p.lat, p.lon], { radius: 3, color: '#fff', weight: 1, fillColor: col, fillOpacity: 1, interactive: false }).addTo(targetLayer);
+            if (showEtaPills && (p.minutes === 15 || p.minutes === 30 || p.minutes === 60)) {
+              L.marker([p.lat, p.lon], {
+                interactive: false,
+                icon: L.divIcon({ className: '', html: `<div class="eta-pill">+${p.minutes}m</div>`, iconSize: [36, 16], iconAnchor: [-4, 8] })
+              }).addTo(targetLayer);
+            }
+          });
+        }
+
+        if (isTor) {
+          L.circle([core.lat, core.lon], {
+            radius: (core.core_radius_mi || 2.0) * 1609.344,
+            color: col, weight: 1.5, fillColor: col, fillOpacity: 0.18, interactive: false
+          }).addTo(targetLayer);
+        }
+
+        const popupHtml =
+          `<strong>${esc(core.title)}</strong><br/>` +
+          `<span style="color:${col};font-weight:800">${esc(core.intensity.label)}</span><br/>` +
+          `Basis: ${esc(core.source_basis)}<br/>` +
+          `Motion: <b>${esc(core.to_compass)} @ ${core.speed_mph || '?'} mph</b> · Core ±${core.core_radius_mi} mi` +
+          (core.beam_height_ft ? `<br/>Radar Beam: ${Number(core.beam_height_ft).toLocaleString()} ft MSL` : '');
+
+        if (isTor) {
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="tor-marker" style="background:${col}">🌪</div>`,
+            iconSize: [26, 26], iconAnchor: [13, 13]
+          });
+          L.marker([core.lat, core.lon], { icon, zIndexOffset: 800 })
+            .bindPopup(popupHtml)
+            .addTo(targetLayer);
+        } else {
+          L.circleMarker([core.lat, core.lon], {
+            radius: 6, color: '#fff', weight: 1.5, fillColor: col, fillOpacity: 0.9
+          }).bindPopup(popupHtml).addTo(targetLayer);
+        }
+      }
+
+      function renderOverlays(data) {
+        STATE.lastPayload = data;
+        if (!data) return;
+
+        layers.locations.clearLayers();
+        layers.rings.clearLayers();
+        (data.locations || []).forEach((loc) => {
+          const isSel = loc.id === data.selectedLocId;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="rv-marker" style="background:${isSel ? '#22c55e' : '#f38020'}"></div>`,
+            iconSize: [20, 20], iconAnchor: [10, 10]
+          });
+          L.marker([loc.lat, loc.lon], { icon, zIndexOffset: 900 })
+            .bindPopup(`<strong>${esc(loc.name)}</strong><br/>Shelter: ${esc(String(loc.shelter_type).toUpperCase())} · Radar: ${esc(loc.primary_radar)}`)
+            .addTo(layers.locations);
+
+          if (isSel) {
+            [5, 15, 30, 60].forEach((mi) => {
+              L.circle([loc.lat, loc.lon], {
+                radius: mi * 1609.344,
+                color: mi <= 15 ? 'rgba(243,128,32,0.55)' : 'rgba(161,161,170,0.28)',
+                weight: 1.1, dashArray: '4,6', fill: false, interactive: false
+              }).addTo(layers.rings);
+            });
+          }
+        });
+
+        layers.warnings.clearLayers();
+        (data.alerts || []).forEach((al) => {
+          if (!al.geometry) return;
+          const tags = [
+            al.tornado_detection ? `Tornado: <b>${esc(al.tornado_detection)}</b>` : '',
+            al.tornado_damage_threat ? `Threat: <b style="color:#ff00cc">${esc(al.tornado_damage_threat)}</b>` : '',
+            al.max_wind_mph ? `Wind: <b>${al.max_wind_mph} mph</b>` : '',
+            al.max_hail_in ? `Hail: <b>${al.max_hail_in}"</b>` : ''
+          ].filter(Boolean).join(' · ');
+          L.geoJSON(al.geometry, { style: () => warningStyle(al.category) })
+            .bindPopup(`<strong>${esc(al.event)}</strong><br/>${esc(al.area_desc)}<br/>${tags}`)
+            .addTo(layers.warnings);
+        });
+
+        layers.tornadoes.clearLayers();
+        layers.severeCores.clearLayers();
+        (data.likely_cores || []).forEach((core) => {
+          const isTor = core.kind === 'tornado_core' || core.tvs === 'TVS';
+          const showEtas = core.core_id === data.selectedCoreId || (isTor && map.getZoom() >= 8);
+          if (isTor) renderCore(core, layers.tornadoes, showEtas);
+          else renderCore(core, layers.severeCores, core.core_id === data.selectedCoreId);
+        });
+
+        layers.cells.clearLayers();
+        (data.cells || []).forEach((c) => {
+          const col = c.has_tvs ? '#ff00cc' : c.meso_rank >= 5 ? '#ef4444' : c.meso_rank >= 3 ? '#f38020' : '#38bdf8';
+          L.circleMarker([c.lat, c.lon], { radius: c.has_tvs ? 7 : 4.5, color: '#fff', weight: 1, fillColor: col, fillOpacity: 0.85 })
+            .bindPopup(`<strong>Cell ${esc(c.cell_key)}</strong><br/>TVS: ${esc(c.tvs)} · Meso: ${esc(c.meso)} · ${c.max_dbz} dBZ · Hail ${c.hail_in}"<br/>Moving ${esc(c.to_compass)} @ ${c.speed_mph} mph · Beam ${Number(c.beam_height_ft).toLocaleString()} ft`)
+            .addTo(layers.cells);
+        });
+
+        layers.watches.clearLayers();
+        (data.spc_watches || []).forEach((w) => {
+          if (!w.geometry) return;
+          const col = w.type === 'TOR' ? '#fb7185' : '#fbbf24';
+          L.geoJSON(w.geometry, { style: () => ({ color: col, weight: 1.8, dashArray: '6,5', fillColor: col, fillOpacity: 0.05 }) })
+            .bindPopup(`<strong>${esc(w.label)}</strong>`).addTo(layers.watches);
+        });
+        (data.spc_mcds || []).forEach((m) => {
+          if (!m.geometry) return;
+          L.geoJSON(m.geometry, { style: () => ({ color: '#a855f7', weight: 1.5, dashArray: '4,4', fillOpacity: 0.04 }) })
+            .bindPopup(`<strong>SPC MD #${esc(m.number)}</strong><br/>${esc(m.concerning)}`).addTo(layers.watches);
+        });
+
+        layers.outlookTorn.clearLayers();
+        (data.spc_outlook_torn || []).forEach((f) => {
+          if (!f.geometry) return;
+          L.geoJSON(f.geometry, {
+            style: () => ({ color: f.is_significant ? '#fff' : (f.stroke || '#f43f5e'), weight: 1.6, dashArray: f.is_significant ? '4,4' : null, fillColor: f.fill || '#f43f5e', fillOpacity: 0.14 })
+          }).bindPopup(`<strong>SPC Day 1 Tornado Risk:</strong> ${esc(f.label2 || f.label)}`).addTo(layers.outlookTorn);
+        });
+
+        layers.lsr.clearLayers();
+        (data.lsr_reports || []).forEach((r) => {
+          const col = r.category === 'tornado' ? '#ff00cc' : r.category === 'hail' ? '#38bdf8' : '#f38020';
+          L.circleMarker([r.lat, r.lon], { radius: r.category === 'tornado' ? 7 : 4.5, color: '#fff', weight: 1.2, fillColor: col, fillOpacity: 0.9 })
+            .bindPopup(`<strong>${esc(r.type_name)}</strong> (${r.age_min != null ? Math.round(r.age_min) + 'm ago' : ''})<br/>${esc(r.city)}, ${esc(r.state)}<br/>${esc(r.remark)}`)
+            .addTo(layers.lsr);
+        });
+
+        layers.radars.clearLayers();
+        (data.regional_radars || []).forEach((r) => {
+          L.marker([r.lat, r.lon], {
+            icon: L.divIcon({ className: '', html: `<div class="radar-chip">${esc(r.id)}</div>`, iconSize: [40, 16], iconAnchor: [20, 8] })
+          }).bindPopup(`<strong>${esc(r.id)} — ${esc(r.name)}</strong><br/><button onclick="window._switchRadar('${esc(r.id)}')" style="margin-top:6px;padding:6px 10px;background:#f38020;color:#121214;border:none;border-radius:7px;font-weight:800">View Velocity Here</button>`).addTo(layers.radars);
+        });
+
+        syncOverlayVisibility();
+      }
+
+      map.on('click', (e) => {
+        if (STATE.pickMapMode && window.AndroidBridge) {
+          window.AndroidBridge.onMapPicked(e.latlng.lat, e.latlng.lng);
+        }
+      });
+
+      window._switchRadar = (rid) => {
+        if (window.AndroidBridge) window.AndroidBridge.onSwitchRadar(rid);
+      };
+
+      // --- Native Android -> JS API ---
+      window.xStorm = {
+        setBasemap,
+        setRadar: (prod, site, opacity) => {
+          const changed = STATE.radarProduct !== prod || STATE.radarSite !== site;
+          STATE.radarProduct = prod;
+          STATE.radarSite = site;
+          STATE.radarOpacity = opacity;
+          if (changed) {
+            rebuildRadar();
+          } else if (prod === 'conus_loop') {
+            ensureConusFrame(STATE.frameIdx);
+            conusFrames.forEach((tl, i) => { if (tl) tl.setOpacity(i === STATE.frameIdx ? opacity : 0); });
+          } else if (activeSingleLayer) {
+            activeSingleLayer.setOpacity(opacity);
+          }
+        },
+        refreshRadar: () => rebuildRadar(),
+        setFrame: (idx) => {
+          STATE.frameIdx = idx;
+          if (STATE.radarProduct === 'conus_loop') {
+            ensureConusFrame(idx);
+            conusFrames.forEach((tl, i) => { if (tl) tl.setOpacity(i === idx ? STATE.radarOpacity : 0); });
+          }
+        },
+        setOverlays: (ovObj) => {
+          STATE.overlays = Object.assign(STATE.overlays, ovObj);
+          syncOverlayVisibility();
+        },
+        setPickMode: (on) => { STATE.pickMapMode = Boolean(on); },
+        setView: (lat, lon, zoom) => { map.setView([lat, lon], zoom || 9, { animate: true }); },
+        updateData: (jsonStr) => {
+          try {
+            renderOverlays(JSON.parse(jsonStr));
+          } catch (e) { console.error(e); }
+        }
+      };
+
+      setBasemap('esri_dark');
+      rebuildRadar();
+      if (window.AndroidBridge) window.AndroidBridge.onMapReady();
+    })();
+  </script>
+</body>
+</html>
