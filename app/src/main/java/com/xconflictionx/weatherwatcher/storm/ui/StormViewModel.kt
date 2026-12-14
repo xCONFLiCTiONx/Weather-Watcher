@@ -18,7 +18,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ActiveSheet { NONE, LAYERS, INFO }
+enum class ActiveSheet { NONE, LAYERS, INFO, INSIGHTS }
 enum class InfoTab(val label: String) {
     STORMS("Storms"),
     WARNINGS("Warnings"),
@@ -63,9 +63,14 @@ class StormViewModel(application: Application) : AndroidViewModel(application) {
     private val _ui = MutableStateFlow(loadSavedUiState())
     val ui: StateFlow<StormUiState> = _ui.asStateFlow()
 
-    val overlayPayloadJson: StateFlow<String> = combine(stormState, _ui) { st, ui ->
-        MapJsonSerializer.buildOverlayPayload(st, ui.selectedLocId, ui.selectedCoreId)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "{}")
+    val overlayPayloadJson: StateFlow<String> = combine(
+        stormState,
+        _ui.map { it.selectedLocId to it.selectedCoreId }.distinctUntilChanged()
+    ) { st, (locId, coreId) ->
+        MapJsonSerializer.buildOverlayPayload(st, locId, coreId)
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "{}")
 
     private var playJob: Job? = null
     private var centeredOnce = false
@@ -86,6 +91,8 @@ class StormViewModel(application: Application) : AndroidViewModel(application) {
         val overlays = OverlayVisibility(
             warnings = radarPrefs.getBoolean("ov_warnings", defaults.warnings),
             tornadoes = radarPrefs.getBoolean("ov_tornadoes", defaults.tornadoes),
+            temps = radarPrefs.getBoolean("ov_temps", defaults.temps),
+            winter = radarPrefs.getBoolean("ov_winter", defaults.winter),
             severeCores = radarPrefs.getBoolean("ov_severe_cores", defaults.severeCores),
             cells = radarPrefs.getBoolean("ov_cells", defaults.cells),
             watches = radarPrefs.getBoolean("ov_watches", defaults.watches),
@@ -112,6 +119,8 @@ class StormViewModel(application: Application) : AndroidViewModel(application) {
             .putString("basemap", state.basemap.code)
             .putBoolean("ov_warnings", ov.warnings)
             .putBoolean("ov_tornadoes", ov.tornadoes)
+            .putBoolean("ov_temps", ov.temps)
+            .putBoolean("ov_winter", ov.winter)
             .putBoolean("ov_severe_cores", ov.severeCores)
             .putBoolean("ov_cells", ov.cells)
             .putBoolean("ov_watches", ov.watches)
@@ -174,6 +183,10 @@ class StormViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSheet(sheet: ActiveSheet) {
         _ui.update { it.copy(activeSheet = if (it.activeSheet == sheet) ActiveSheet.NONE else sheet) }
+    }
+
+    fun openSheet(sheet: ActiveSheet) {
+        _ui.update { it.copy(activeSheet = sheet) }
     }
 
     fun closeSheets() {

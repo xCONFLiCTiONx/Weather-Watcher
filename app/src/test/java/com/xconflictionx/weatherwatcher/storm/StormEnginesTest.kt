@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm
+package com.xconflictionx.weatherwatcher.storm
 
 import com.xconflictionx.weatherwatcher.storm.data.*
 import com.xconflictionx.weatherwatcher.storm.engine.*
@@ -140,5 +140,155 @@ class StormEnginesTest {
         )
         assertEquals("severe_storm", svrBand.code)
         assertEquals(2, svrBand.severityRank)
+    }
+
+    @Test
+    fun testWinterAdvisoryCloseWatchNoAlertAndThermalContrast() {
+        val loc = MonitoredLocation(
+            id = "home-rv", name = "Home (Test)", lat = 36.3385, lon = -92.3692,
+            shelterType = "rv", primaryRadar = "KSGF", alertRadiusMi = 60.0, earlyWarningRadiusMi = 90.0
+        )
+        val localWx = LocalWeather(
+            city = "Mountain Home",
+            state = "AR",
+            wfo = "LZK",
+            radarStation = "KSGF",
+            current = CurrentConditions(
+                stationId = "KBPK", stationName = "Baxter County", timestamp = null,
+                text = "Light Snow", tempF = 30.0, dewpointF = 28.0, humidityPct = 92,
+                windMph = 8.0, gustMph = null, windDirDeg = 30.0, windDirCompass = "NNE", pressureInhg = 30.10
+            ),
+            forecastPeriods = emptyList(),
+            countyUrl = "https://api.weather.gov/zones/county/ARC005",
+            zoneUrl = "https://api.weather.gov/zones/forecast/ARZ005"
+        )
+        val surfaceObs = listOf(
+            SurfaceObservation(
+                id = "KDFW", city = "Dallas", state = "TX", priority = 1,
+                lat = 32.8998, lon = -97.0403, tempF = 64.0, dewpointF = 59.0,
+                windMph = 15.0, gustMph = null, windDirDeg = 180.0, windDirCompass = "S",
+                wx = "Rain", wxRaw = "RA", isWintry = false, isThunder = false, observedAt = null
+            ),
+            SurfaceObservation(
+                id = "KSHV", city = "Shreveport", state = "LA", priority = 2,
+                lat = 32.4466, lon = -93.8256, tempF = 66.0, dewpointF = 61.0,
+                windMph = 12.0, gustMph = null, windDirDeg = 160.0, windDirCompass = "SSE",
+                wx = "", wxRaw = "", isWintry = false, isThunder = false, observedAt = null
+            )
+        )
+        val winterAlert = listOf(
+            NwsAlert(
+                id = "wwa-1", event = "Winter Weather Advisory", category = "winter_advisory",
+                severity = "Moderate", urgency = "Expected", certainty = "Likely",
+                headline = "Winter Weather Advisory for Baxter County", areaDesc = "Baxter; Marion",
+                senderName = "NWS", sent = null, effective = null, expires = null, ends = null,
+                description = "Light snow and freezing drizzle.", instruction = "",
+                tornadoDetection = null, tornadoDamageThreat = null, tstormDamageThreat = null,
+                maxWindMph = null, maxHailIn = null,
+                isEmergency = false, isPds = false, isConfirmedTornado = false,
+                motion = null, centroid = null, geometry = null, isSeverePriority = false,
+                isWinter = true, affectedZones = listOf("https://api.weather.gov/zones/forecast/ARZ005")
+            )
+        )
+
+        val sPt = GeoMath.destinationPoint(loc.lat, loc.lon, 225.0, 25.0)
+        val devCell = listOf(
+            NexradCell(
+                cellKey = "KSGF-W9", radarId = "KSGF", nexrad = "SGF", stormId = "W9",
+                lat = sPt.lat, lon = sPt.lon, valid = null,
+                tvs = "NONE", hasTvs = false, meso = "2", mesoRank = 2, rotationScore = 25,
+                maxDbz = 48.0, maxDbzHeightKft = 9.0, vil = 24.0, topKft = 31.0,
+                hailIn = 0.25, posh = 10, poh = 20,
+                fromDeg = 225.0, toDeg = 45.0, toCompass = "NE", speedKt = 30.4, speedMph = 35.0,
+                radarRangeMi = 75.0, beamHeightFt = 8000
+            )
+        )
+
+        val tc = SurfaceCollector.analyzeThermalContrast(
+            loc.lat, loc.lon, localWx, surfaceObs, winterAdvisoryActive = true
+        )
+        assertTrue(tc.baroclinicWatch)
+        assertTrue(tc.localIsWintry)
+        assertTrue((tc.warmSectorDeltaF ?: 0.0) >= 30.0)
+
+        // Threat engine should raise Tier 1 CLOSE WATCH (not Tier 2+ alarm)
+        val ass = ThreatEngine.evaluateLocationThreat(
+            location = loc,
+            alerts = winterAlert,
+            likelyCores = emptyList(),
+            cells = devCell,
+            spcWatches = emptyList(),
+            spcMcds = emptyList(),
+            spcOutlooks = SpcOutlooks(),
+            lsrReports = emptyList(),
+            localWeather = localWx,
+            surfaceObs = surfaceObs
+        )
+        assertEquals(1, ass.tier)
+        assertEquals("CLOSE WATCH", ass.badge)
+        assertTrue(ass.isSilentCloseWatch)
+        assertTrue(ass.winterWatch.active)
+        assertEquals(1, ass.winterWatch.localAlerts.size)
+
+        // Meteorologist engine MUST watch closely with ZERO push/toast qualifyingTriggers!
+        val ins = MeteorologistEngine.evaluateMeteorologistInsight(
+            location = loc,
+            alerts = winterAlert,
+            likelyCores = emptyList(),
+            cells = devCell,
+            spcWatches = emptyList(),
+            spcMcds = emptyList(),
+            spcOutlooks = SpcOutlooks(),
+            lsrReports = emptyList(),
+            localWeather = localWx,
+            surfaceObs = surfaceObs
+        )
+        assertEquals(0, ins.qualifyingTriggers.size)
+        assertTrue(ins.closeWatchMode)
+        assertEquals(1, ins.watchedWinterAlerts.size)
+        assertEquals(1, ins.watchedLocalStorms.size)
+        assertEquals("CLOSE WATCH — WINTER/FRONTAL", ins.watchedLocalStorms[0].verdict)
+    }
+
+    @Test
+    fun testMetarDecodeAndZoneSimplification() {
+        val (wx1, win1, ts1) = SurfaceCollector.decodeMetarWx("-SN BR")
+        assertEquals("Snow", wx1)
+        assertTrue(win1)
+        assertFalse(ts1)
+
+        val (wx2, win2, ts2) = SurfaceCollector.decodeMetarWx("TSRA GR")
+        assertTrue(wx2.contains("T-Storm"))
+        assertTrue(wx2.contains("Rain"))
+        assertTrue(wx2.contains("Hail"))
+        assertFalse(win2)
+        assertTrue(ts2)
+
+        val (wx3, win3, ts3) = SurfaceCollector.decodeMetarWx("FZRA")
+        assertEquals("Freezing Rain", wx3)
+        assertTrue(win3)
+        assertFalse(ts3)
+
+        val denseRing = (0 until 400).map { i -> doubleArrayOf(-92.0 + i * 0.001, 36.0 + i * 0.001) }
+        val simple = StormCollectors.simplifyRing(denseRing, maxPts = 36)
+        assertTrue("Expected <= 38 points, got ${simple.size}", simple.size <= 38)
+        assertEquals(simple.first()[0], simple.last()[0], 1e-6)
+        assertEquals(simple.first()[1], simple.last()[1], 1e-6)
+
+        val poly1 = GeoJsonGeometry(
+            type = "Polygon",
+            polygons = listOf(listOf(listOf(doubleArrayOf(-92.0, 36.0), doubleArrayOf(-91.5, 36.0), doubleArrayOf(-91.5, 36.5), doubleArrayOf(-92.0, 36.0)))),
+            rawJson = """{"type":"Polygon","coordinates":[[[-92.0,36.0],[-91.5,36.0],[-91.5,36.5],[-92.0,36.0]]]}"""
+        )
+        val poly2 = GeoJsonGeometry(
+            type = "Polygon",
+            polygons = listOf(listOf(listOf(doubleArrayOf(-93.0, 36.0), doubleArrayOf(-92.5, 36.0), doubleArrayOf(-92.5, 36.5), doubleArrayOf(-93.0, 36.0)))),
+            rawJson = """{"type":"Polygon","coordinates":[[[-93.0,36.0],[-92.5,36.0],[-92.5,36.5],[-93.0,36.0]]]}"""
+        )
+        val merged = StormCollectors.mergeZoneGeometries(listOf(poly1, poly2))
+        assertNotNull(merged)
+        assertEquals("MultiPolygon", merged!!.type)
+        assertEquals(2, merged.polygons.size)
+        assertTrue(merged.rawJson.contains("MultiPolygon"))
     }
 }

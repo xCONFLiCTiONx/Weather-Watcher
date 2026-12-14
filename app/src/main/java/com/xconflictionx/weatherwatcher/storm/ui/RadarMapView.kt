@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.ui
+package com.xconflictionx.weatherwatcher.storm.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Color
@@ -48,6 +48,7 @@ fun RadarMapView(
     basemap: BasemapStyle,
     overlays: OverlayVisibility,
     frameIdx: Int,
+    playing: Boolean,
     pickMapMode: Boolean,
     cameraTarget: CameraTarget?,
     refreshSeq: Int,
@@ -135,12 +136,23 @@ fun RadarMapView(
         )
     }
 
+    // Preload history loop tiles lazily only when user starts playback
+    LaunchedEffect(mapReady, playing) {
+        if (!mapReady || !playing) return@LaunchedEffect
+        webViewRef?.evaluateJavascript(
+            "window.xStorm && window.xStorm.preloadLoop && window.xStorm.preloadLoop();",
+            null
+        )
+    }
+
     // Sync overlay visibility toggles
     LaunchedEffect(mapReady, overlays) {
         if (!mapReady) return@LaunchedEffect
         val ovJson = JSONObject().apply {
             put("warnings", overlays.warnings)
             put("tornadoes", overlays.tornadoes)
+            put("temps", overlays.temps)
+            put("winter", overlays.winter)
             put("severeCores", overlays.severeCores)
             put("cells", overlays.cells)
             put("watches", overlays.watches)

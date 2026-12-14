@@ -77,6 +77,10 @@ class StormNotificationManager(
         val tier = assessment.tier
         val locId = assessment.locationId
 
+        if (source == "live" && assessment.isSilentCloseWatch && tier <= 1) {
+            return null
+        }
+
         if (tier < settings.minAlertTier && source == "live") {
             if (tier == 0) notifiedTier.remove(locId)
             return null

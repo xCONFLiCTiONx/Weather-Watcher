@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.engine
+package com.xconflictionx.weatherwatcher.storm.engine
 
 import com.xconflictionx.weatherwatcher.storm.data.*
 import okhttp3.OkHttpClient
@@ -10,6 +10,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
@@ -28,19 +29,30 @@ object StormCollectors {
         .retryOnConnectionFailure(true)
         .build()
 
-    private fun fetchString(url: String, accept: String = "application/geo+json, application/json;q=0.9, */*;q=0.8"): String {
+    private val zoneHttpClient: OkHttpClient = httpClient.newBuilder()
+        .readTimeout(4, TimeUnit.SECONDS)
+        .build()
+
+    private fun fetchStringWithClient(
+        client: OkHttpClient,
+        url: String,
+        accept: String = "application/geo+json, application/json;q=0.9, */*;q=0.8"
+    ): String {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", StormConstants.USER_AGENT)
             .header("Accept", accept)
             .build()
-        httpClient.newCall(req).execute().use { resp ->
+        client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 throw IllegalStateException("HTTP ${resp.code} from $url")
             }
             return resp.body?.string() ?: ""
         }
     }
+
+    private fun fetchString(url: String, accept: String = "application/geo+json, application/json;q=0.9, */*;q=0.8"): String =
+        fetchStringWithClient(httpClient, url, accept)
 
     private fun fetchJsonObject(url: String): JSONObject = JSONObject(fetchString(url))
     private fun fetchJsonArray(url: String): JSONArray = JSONArray(fetchString(url))
@@ -70,7 +82,29 @@ object StormCollectors {
         "Winter Storm Warning",
         "Ice Storm Warning",
         "Blizzard Warning",
+        "Snow Squall Warning",
         "High Wind Warning"
+    )
+
+    private val WINTER_WARNING_EVENTS = setOf(
+        "Winter Storm Warning",
+        "Ice Storm Warning",
+        "Blizzard Warning",
+        "Snow Squall Warning",
+        "Lake Effect Snow Warning"
+    )
+    private val WINTER_WATCH_EVENTS = setOf("Winter Storm Watch")
+    private val WINTER_ADVISORY_EVENTS = setOf(
+        "Winter Weather Advisory",
+        "Freezing Rain Advisory",
+        "Freezing Fog Advisory"
+    )
+    private val COLD_ADVISORY_EVENTS = setOf(
+        "Extreme Cold Warning",
+        "Cold Weather Advisory",
+        "Freeze Warning",
+        "Wind Chill Warning",
+        "Wind Chill Advisory"
     )
 
     private val CATEGORY_ORDER = mapOf(
@@ -80,11 +114,139 @@ object StormCollectors {
         "flash_flood_warning" to 3,
         "tornado_watch" to 4,
         "severe_watch" to 5,
-        "special_weather" to 6,
-        "other_warning" to 7,
-        "other_watch" to 8,
-        "advisory" to 9
+        "winter_warning" to 6,
+        "winter_watch" to 7,
+        "winter_advisory" to 8,
+        "cold_advisory" to 9,
+        "special_weather" to 10,
+        "other_warning" to 11,
+        "other_watch" to 12,
+        "advisory" to 13
     )
+
+    // Bounded in-memory cache of simplified NWS forecast/county zone GeoJSON polygons
+    private const val ZONE_GEOM_TTL_MS = 86_400_000L
+    private const val ZONE_GEOM_MAX = 140
+    private val zoneGeomLock = Any()
+    private val zoneGeomCache = HashMap<String, Pair<Long, GeoJsonGeometry?>>()
+
+    internal fun simplifyRing(ring: List<DoubleArray>, maxPts: Int = 36): List<DoubleArray> {
+        if (ring.isEmpty()) return emptyList()
+        if (ring.size <= maxPts) {
+            return ring.map { doubleArrayOf(GeoMath.roundTo(it[0], 4), GeoMath.roundTo(it[1], 4)) }
+        }
+        val step = max(1, ring.size / maxPts)
+        val out = ArrayList<DoubleArray>(maxPts + 2)
+        var i = 0
+        while (i < ring.size - 1) {
+            out.add(doubleArrayOf(GeoMath.roundTo(ring[i][0], 4), GeoMath.roundTo(ring[i][1], 4)))
+            i += step
+        }
+        if (out.isNotEmpty() && (out.last()[0] != out.first()[0] || out.last()[1] != out.first()[1])) {
+            out.add(doubleArrayOf(out.first()[0], out.first()[1]))
+        }
+        return out
+    }
+
+    private fun ringToJsonArray(ring: List<DoubleArray>): JSONArray {
+        val arr = JSONArray()
+        for (pt in ring) {
+            arr.put(JSONArray().put(pt[0]).put(pt[1]))
+        }
+        return arr
+    }
+
+    internal fun simplifyZoneGeometry(geomObj: JSONObject?): GeoJsonGeometry? {
+        val parsed = GeoMath.parseGeoJsonGeometry(geomObj) ?: return null
+        if (parsed.type == "Polygon" && parsed.polygons.isNotEmpty() && parsed.polygons[0].isNotEmpty()) {
+            val simple = simplifyRing(parsed.polygons[0][0])
+            if (simple.size < 3) return null
+            val raw = JSONObject().apply {
+                put("type", "Polygon")
+                put("coordinates", JSONArray().put(ringToJsonArray(simple)))
+            }.toString()
+            return GeoJsonGeometry("Polygon", listOf(listOf(simple)), raw)
+        }
+        if (parsed.type == "MultiPolygon" && parsed.polygons.isNotEmpty()) {
+            val polys = parsed.polygons.take(8)
+                .mapNotNull { p -> p.firstOrNull()?.let { simplifyRing(it) }?.takeIf { it.size >= 3 }?.let { listOf(it) } }
+            if (polys.isEmpty()) return null
+            val coordsJson = JSONArray()
+            for (p in polys) {
+                coordsJson.put(JSONArray().put(ringToJsonArray(p[0])))
+            }
+            val raw = JSONObject().apply {
+                put("type", "MultiPolygon")
+                put("coordinates", coordsJson)
+            }.toString()
+            return GeoJsonGeometry("MultiPolygon", polys, raw)
+        }
+        return null
+    }
+
+    internal fun mergeZoneGeometries(geoms: List<GeoJsonGeometry>): GeoJsonGeometry? {
+        val polys = mutableListOf<List<List<DoubleArray>>>()
+        for (g in geoms) {
+            for (p in g.polygons) {
+                if (p.isNotEmpty() && p[0].size >= 3) {
+                    polys.add(p)
+                }
+            }
+        }
+        if (polys.isEmpty()) return null
+        if (polys.size == 1) {
+            val poly = polys[0]
+            val polyJson = JSONArray().apply {
+                for (r in poly) put(ringToJsonArray(r))
+            }
+            val raw = JSONObject().apply {
+                put("type", "Polygon")
+                put("coordinates", polyJson)
+            }.toString()
+            return GeoJsonGeometry("Polygon", listOf(poly), raw)
+        }
+        val multiJson = JSONArray().apply {
+            for (poly in polys) {
+                val polyJson = JSONArray()
+                for (r in poly) polyJson.put(ringToJsonArray(r))
+                put(polyJson)
+            }
+        }
+        val raw = JSONObject().apply {
+            put("type", "MultiPolygon")
+            put("coordinates", multiJson)
+        }.toString()
+        return GeoJsonGeometry("MultiPolygon", polys, raw)
+    }
+
+    private fun getZoneGeometry(zoneUrl: String, allowFetch: Boolean = true): GeoJsonGeometry? {
+        val now = System.currentTimeMillis()
+        synchronized(zoneGeomLock) {
+            val hit = zoneGeomCache[zoneUrl]
+            if (hit != null && now - hit.first < ZONE_GEOM_TTL_MS) {
+                return hit.second
+            }
+        }
+        if (!allowFetch || !zoneUrl.startsWith("https://api.weather.gov/zones/")) {
+            return null
+        }
+        val geom = try {
+            val zdata = JSONObject(fetchStringWithClient(zoneHttpClient, zoneUrl))
+            simplifyZoneGeometry(zdata.optJSONObject("geometry"))
+        } catch (_: Exception) {
+            null
+        }
+        synchronized(zoneGeomLock) {
+            if (zoneGeomCache.size >= ZONE_GEOM_MAX) {
+                val oldest = zoneGeomCache.entries.sortedBy { it.value.first }.take(30)
+                for (e in oldest) {
+                    zoneGeomCache.remove(e.key)
+                }
+            }
+            zoneGeomCache[zoneUrl] = now to geom
+        }
+        return geom
+    }
 
     fun parseIsoInstant(value: String?): Instant? {
         if (value.isNullOrBlank()) return null
@@ -193,7 +355,11 @@ object StormCollectors {
         return null
     }
 
-    fun fetchNwsAlerts(states: List<String>?, coverageMode: String = "regional"): List<NwsAlert> {
+    fun fetchNwsAlerts(
+        states: List<String>?,
+        coverageMode: String = "regional",
+        priorityZones: Set<String> = emptySet()
+    ): List<NwsAlert> {
         var url = "$NWS_ALERTS_BASE?status=actual&message_type=alert,update"
         if (coverageMode != "us" && !states.isNullOrEmpty()) {
             val area = states.map { it.trim().uppercase() }.filter { it.length == 2 }.joinToString(",")
@@ -216,6 +382,19 @@ object StormCollectors {
             val desc = props.optString("description", "")
             val headline = props.optString("headline", "").ifBlank { event }
             val instruction = props.optString("instruction", "")
+
+            val affectedZones = mutableListOf<String>()
+            props.optJSONArray("affectedZones")?.let { zArr ->
+                for (zIdx in 0 until zArr.length()) {
+                    zArr.optString(zIdx).trim().takeIf { it.isNotEmpty() }?.let { affectedZones.add(it) }
+                }
+            }
+            val ugcCodes = mutableListOf<String>()
+            props.optJSONObject("geocode")?.optJSONArray("UGC")?.let { uArr ->
+                for (uIdx in 0 until uArr.length()) {
+                    uArr.optString(uIdx).trim().uppercase().takeIf { it.isNotEmpty() }?.let { ugcCodes.add(it) }
+                }
+            }
 
             val tornadoDetection = firstParam(params, "tornadoDetection").uppercase().ifEmpty { null }
             val tornadoDamage = firstParam(params, "tornadoDamageThreat").uppercase().ifEmpty { null }
@@ -251,11 +430,25 @@ object StormCollectors {
                 evLow.contains("severe thunderstorm warning") -> "severe_warning"
                 evLow.contains("severe thunderstorm watch") -> "severe_watch"
                 evLow.contains("flash flood warning") -> "flash_flood_warning"
+                event in WINTER_WARNING_EVENTS ||
+                    (evLow.contains("winter storm") && evLow.contains("warning")) ||
+                    (evLow.contains("ice storm") && evLow.contains("warning")) ||
+                    (evLow.contains("blizzard") && evLow.contains("warning")) ||
+                    (evLow.contains("snow squall") && evLow.contains("warning")) -> "winter_warning"
+                event in WINTER_WATCH_EVENTS || (evLow.contains("winter storm") && evLow.contains("watch")) -> "winter_watch"
+                event in WINTER_ADVISORY_EVENTS ||
+                    evLow.contains("winter weather advisory") ||
+                    evLow.contains("freezing rain advisory") -> "winter_advisory"
+                event in COLD_ADVISORY_EVENTS ||
+                    evLow.contains("extreme cold") ||
+                    evLow.contains("cold weather advisory") ||
+                    evLow.contains("wind chill") -> "cold_advisory"
                 evLow.contains("special weather statement") -> "special_weather"
                 evLow.contains("warning") -> "other_warning"
                 evLow.contains("watch") -> "other_watch"
                 else -> "advisory"
             }
+            val isWinter = category in setOf("winter_warning", "winter_watch", "winter_advisory", "cold_advisory")
 
             val isPriority = event in SEVERE_EVENTS || category in setOf(
                 "tornado_emergency", "tornado_warning", "severe_warning",
@@ -290,9 +483,88 @@ object StormCollectors {
                     motion = motion,
                     centroid = centroid,
                     geometry = geom,
-                    isSeverePriority = isPriority
+                    isSeverePriority = isPriority,
+                    isWinter = isWinter,
+                    affectedZones = affectedZones,
+                    ugcCodes = ugcCodes
                 )
             )
+        }
+
+        // Resolve cached zone polygons for zone-based winter advisories/watches/warnings lacking inline geometry
+        val winterIndices = alerts.indices
+            .filter { idx ->
+                val a = alerts[idx]
+                a.category in setOf("winter_warning", "winter_watch", "winter_advisory") &&
+                    a.geometry == null &&
+                    a.affectedZones.isNotEmpty()
+            }
+            .sortedWith(
+                compareBy<Int>(
+                    { idx -> if (alerts[idx].affectedZones.any { it in priorityZones }) 0 else 1 },
+                    { idx ->
+                        when (alerts[idx].category) {
+                            "winter_warning" -> 0
+                            "winter_watch" -> 1
+                            else -> 2
+                        }
+                    }
+                )
+            )
+            .take(20)
+
+        if (winterIndices.isNotEmpty()) {
+            val uncachedToFetch = mutableListOf<String>()
+            val seenZ = HashSet<String>()
+            val nowMs = System.currentTimeMillis()
+            synchronized(zoneGeomLock) {
+                for (idx in winterIndices) {
+                    val zonesSorted = alerts[idx].affectedZones
+                        .sortedBy { if (it in priorityZones) 0 else 1 }
+                        .take(10)
+                    for (zUrl in zonesSorted) {
+                        if (!seenZ.add(zUrl) || !zUrl.startsWith("https://api.weather.gov/zones/")) continue
+                        val hit = zoneGeomCache[zUrl]
+                        if (hit == null || nowMs - hit.first >= ZONE_GEOM_TTL_MS) {
+                            uncachedToFetch.add(zUrl)
+                            if (uncachedToFetch.size >= 8) break
+                        }
+                    }
+                    if (uncachedToFetch.size >= 8) break
+                }
+            }
+
+            if (uncachedToFetch.isNotEmpty()) {
+                val pool = Executors.newFixedThreadPool(min(6, uncachedToFetch.size))
+                try {
+                    val futures = uncachedToFetch.map { zu ->
+                        pool.submit { getZoneGeometry(zu, allowFetch = true) }
+                    }
+                    for (f in futures) {
+                        try {
+                            f.get()
+                        } catch (_: Exception) {
+                        }
+                    }
+                } finally {
+                    pool.shutdownNow()
+                }
+            }
+
+            for (idx in winterIndices) {
+                val al = alerts[idx]
+                val zonesToUse = al.affectedZones
+                    .sortedBy { if (it in priorityZones) 0 else 1 }
+                    .take(10)
+                val geoms = zonesToUse.mapNotNull { getZoneGeometry(it, allowFetch = false) }
+                val merged = mergeZoneGeometries(geoms)
+                if (merged != null) {
+                    alerts[idx] = al.copy(
+                        geometry = merged,
+                        centroid = GeoMath.polygonCentroid(merged) ?: al.centroid
+                    )
+                }
+            }
         }
 
         alerts.sortWith(compareBy<NwsAlert>({ CATEGORY_ORDER[it.category] ?: 99 }, { it.sent ?: "" }))
@@ -383,7 +655,9 @@ object StormCollectors {
             wfo = p.optString("cwa", ""),
             radarStation = p.optString("radarStation", ""),
             current = current,
-            forecastPeriods = forecastPeriods
+            forecastPeriods = forecastPeriods,
+            countyUrl = p.optString("county", ""),
+            zoneUrl = p.optString("forecastZone", "")
         )
     }
 

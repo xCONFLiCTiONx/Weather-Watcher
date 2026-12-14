@@ -7,44 +7,86 @@
   <style>
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #121214; overflow: hidden;
+      background: #080c14; overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     #map {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
       width: 100vw; height: 100vh;
-      background: #121214;
+      background: #080c14;
     }
-    .osm-dark-tiles { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%); }
+    .osm-dark-tiles { filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(94%) saturate(70%); }
     .rv-marker {
       width: 20px; height: 20px; border-radius: 50%;
-      border: 2.5px solid #fff; box-shadow: 0 0 12px rgba(0,0,0,0.75);
+      border: 2.5px solid #fff;
+      box-shadow: 0 0 0 4px rgba(16,185,129,0.25), 0 4px 12px rgba(0,0,0,0.65);
     }
     .tor-marker {
       width: 26px; height: 26px; border-radius: 50%;
       display: flex; align-items: center; justify-content: center;
       font-size: 14px; border: 2px solid #fff;
-      box-shadow: 0 0 14px rgba(255,0,204,0.65);
+      box-shadow: 0 0 16px rgba(239,68,68,0.85);
+      animation: tor-pulse 1.2s infinite;
+    }
+    @keyframes tor-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 23, 68, 0.75); }
+      50% { box-shadow: 0 0 0 14px rgba(255, 23, 68, 0); }
     }
     .eta-pill {
-      background: rgba(18,18,20,0.92); color: #f4f4f5;
+      background: rgba(12,17,29,0.92); color: #f4f4f5;
       border: 1px solid #f38020; border-radius: 999px;
-      padding: 1px 6px; font-size: 10px; font-weight: 700;
+      padding: 1px 6px; font-size: 10px; font-weight: 800;
+      font-family: ui-monospace, Consolas, monospace;
       white-space: nowrap; text-align: center;
     }
     .radar-chip {
-      background: rgba(21,21,24,0.92); color: #faad3f;
-      border: 1px solid #2c2c33; border-radius: 6px;
+      background: rgba(12,17,29,0.88); color: #faad3f;
+      border: 1px solid rgba(243,128,32,0.5); border-radius: 6px;
       font-size: 10px; font-weight: 800; text-align: center;
+      font-family: ui-monospace, Consolas, monospace;
       line-height: 16px;
     }
-    .leaflet-popup-content-wrapper {
-      background: #1a1a1e; color: #f4f4f5; border: 1px solid #2c2c33;
-      border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    /* Map Temperature Pills (mobile-tuned, decluttered, color-coded by airmass) */
+    .temp-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px 6px; border-radius: 999px;
+      background: rgba(9, 13, 24, 0.88);
+      border: 1.5px solid rgba(148, 163, 184, 0.55);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.58);
+      white-space: nowrap; cursor: pointer;
+      transform: translate(-50%, -50%);
+      line-height: 1.22;
     }
-    .leaflet-popup-tip { background: #1a1a1e; }
+    .temp-pill .tp-val {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11.5px; font-weight: 900; letter-spacing: -0.3px;
+    }
+    .temp-pill .tp-city {
+      font-size: 9.5px; font-weight: 700; color: #cbd5e1;
+      max-width: 68px; overflow: hidden; text-overflow: ellipsis;
+    }
+    .temp-pill.home {
+      border-color: #10b981; background: rgba(6, 78, 59, 0.92);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28), 0 3px 12px rgba(0, 0, 0, 0.65);
+    }
+    .temp-pill.t-ice { border-color: #60a5fa; }
+    .temp-pill.t-ice .tp-val { color: #93c5fd; }
+    .temp-pill.t-cold { border-color: #38bdf8; }
+    .temp-pill.t-cold .tp-val { color: #7dd3fc; }
+    .temp-pill.t-cool { border-color: #94a3b8; }
+    .temp-pill.t-cool .tp-val { color: #e2e8f0; }
+    .temp-pill.t-warm { border-color: #f59e0b; }
+    .temp-pill.t-warm .tp-val { color: #fcd34d; }
+    .temp-pill.t-hot { border-color: #f97316; }
+    .temp-pill.t-hot .tp-val { color: #fdba74; }
+
+    .leaflet-popup-content-wrapper {
+      background: rgba(13, 18, 30, 0.96); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.65);
+    }
+    .leaflet-popup-tip { background: rgba(13, 18, 30, 0.96); }
     .leaflet-popup-content { margin: 10px 12px; font-size: 12px; line-height: 1.45; }
-    .leaflet-container a.leaflet-popup-close-button { color: #a1a1aa; }
+    .leaflet-container a.leaflet-popup-close-button { color: #94a3b8; }
   </style>
 </head>
 <body>
@@ -65,10 +107,12 @@
         radarOpacity: 0.78,
         frameIdx: 10,
         pickMapMode: false,
+        selectedCoreId: null,
         lastPayload: null,
         overlays: {
-          warnings: true, tornadoes: true, severeCores: false, cells: false,
-          watches: false, lsr: false, outlookTorn: false, rings: false, radars: false
+          warnings: true, tornadoes: true, temps: true, winter: true,
+          severeCores: false, cells: false, watches: false, lsr: false,
+          outlookTorn: false, rings: false, radars: false
         }
       };
 
@@ -102,6 +146,7 @@
         radar: L.layerGroup().addTo(map),
         outlookTorn: L.layerGroup(),
         watches: L.layerGroup(),
+        winter: L.layerGroup().addTo(map),
         warnings: L.layerGroup().addTo(map),
         rings: L.layerGroup(),
         radars: L.layerGroup(),
@@ -109,6 +154,7 @@
         severeCores: L.layerGroup(),
         tornadoes: L.layerGroup().addTo(map),
         lsr: L.layerGroup(),
+        temps: L.layerGroup().addTo(map),
         locations: L.layerGroup().addTo(map)
       };
 
@@ -139,9 +185,9 @@
         layers.basemapBase.clearLayers();
         layers.basemapLabels.clearLayers();
         if (style === 'esri_dark') {
-          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(layers.basemapBase);
-          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.5, maxZoom: 18 }).addTo(layers.basemapLabels);
-          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.92, maxZoom: 16 }).addTo(layers.basemapLabels);
+          // Fast multi-shard Carto Dark Matter (mobile bandwidth optimized)
+          L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 18 }).addTo(layers.basemapBase);
+          L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', pane: 'labelsOverlay', opacity: 0.92, maxZoom: 18 }).addTo(layers.basemapLabels);
         } else if (style === 'osm_dark') {
           L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, className: 'osm-dark-tiles' }).addTo(layers.basemapBase);
         } else if (style === 'esri_sat') {
@@ -167,11 +213,8 @@
         if (prod === 'conus_loop') {
           conusCacheBust = cb;
           conusFrames = new Array(IEM_LOOP_OFFSETS.length).fill(null);
-          // Load ONLY the active (LIVE) frame first so radar appears in <1s instead of queuing 110 invisible history tiles!
-          const liveLayer = ensureConusFrame(STATE.frameIdx);
-          liveLayer.once('load', () => {
-            setTimeout(preloadHistoryFrames, 600);
-          });
+          // Load ONLY active frame on startup; history tiles load lazily when Play is tapped
+          ensureConusFrame(STATE.frameIdx);
           return;
         }
 
@@ -209,6 +252,144 @@
         if (cat === 'severe_warning') return { color: '#f38020', weight: 1.8, fillColor: '#f38020', fillOpacity: 0.08 };
         if (cat === 'flash_flood_warning') return { color: '#22c55e', weight: 1.6, fillColor: '#22c55e', fillOpacity: 0.08 };
         return { color: '#38bdf8', weight: 1.2, fillOpacity: 0.04 };
+      }
+
+      function winterStyle(cat) {
+        if (cat === 'winter_warning') return { color: '#c084fc', weight: 2.0, fillColor: '#a855f7', fillOpacity: 0.18 };
+        if (cat === 'winter_watch') return { color: '#38bdf8', weight: 1.8, dashArray: '6,5', fillColor: '#38bdf8', fillOpacity: 0.10 };
+        if (cat === 'winter_advisory') return { color: '#60a5fa', weight: 1.5, fillColor: '#3b82f6', fillOpacity: 0.14 };
+        return { color: '#93c5fd', weight: 1.2, dashArray: '4,4', fillColor: '#93c5fd', fillOpacity: 0.09 };
+      }
+
+      function tempBandClass(tempF) {
+        if (tempF == null) return 't-cool';
+        if (tempF <= 32) return 't-ice';
+        if (tempF <= 45) return 't-cold';
+        if (tempF <= 60) return 't-cool';
+        if (tempF <= 74) return 't-warm';
+        return 't-hot';
+      }
+
+      function distAndDirMi(lat1, lon1, lat2, lon2) {
+        const rad = Math.PI / 180;
+        const dLat = (lat2 - lat1) * rad;
+        const dLon = (lon2 - lon1) * rad;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+        const dist = 3958.7613 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+        const y = Math.sin(dLon) * Math.cos(lat2 * rad);
+        const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos(dLon);
+        const brg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+        const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+        return { dist: Math.round(dist), dir: dirs[Math.floor(((brg + 11.25) % 360) / 22.5)] };
+      }
+
+      // Mobile-tuned screen-space decluttered temperature pills across current map view
+      function renderTemperatureLayer(data) {
+        layers.temps.clearLayers();
+        if (!data || !STATE.overlays.temps) return;
+
+        const placedPts = [];
+        const zoom = map.getZoom();
+        const minPx = zoom <= 5 ? 88 : (zoom <= 7 ? 78 : 70);
+        const bounds = map.getBounds().pad(0.15);
+
+        const locs = data.locations || [];
+        const homeLoc = locs.find((l) => l.id === data.selectedLocId) || locs[0];
+        const homeWx = homeLoc ? (data.local_weather || {})[homeLoc.id] : null;
+        let homeTempF = homeWx && homeWx.current && homeWx.current.temp_f != null ? homeWx.current.temp_f : null;
+        if (homeTempF == null && homeLoc && data.surface_obs && data.surface_obs.length) {
+          let best = null;
+          let bestD = 50;
+          data.surface_obs.forEach((s) => {
+            const dd = distAndDirMi(homeLoc.lat, homeLoc.lon, s.lat, s.lon).dist;
+            if (dd < bestD) { bestD = dd; best = s; }
+          });
+          if (best) homeTempF = best.temp_f;
+        }
+
+        function canPlace(lat, lon) {
+          const pt = map.latLngToContainerPoint([lat, lon]);
+          for (const p of placedPts) {
+            if (Math.hypot(pt.x - p.x, pt.y - p.y) < minPx) return false;
+          }
+          placedPts.push(pt);
+          return true;
+        }
+
+        // 1) Monitored location pill (offset above home marker)
+        locs.forEach((loc) => {
+          const lwx = (data.local_weather || {})[loc.id];
+          const cur = lwx && lwx.current;
+          let tempF = cur && cur.temp_f != null ? cur.temp_f : null;
+          let dewF = cur && cur.dewpoint_f != null ? cur.dewpoint_f : null;
+          let wxTxt = cur && cur.text ? cur.text : '';
+          let windTxt = cur && cur.wind_mph != null ? `${cur.wind_mph} mph ${cur.wind_dir_compass || ''}` : '';
+          if (tempF == null && data.surface_obs && data.surface_obs.length) {
+            let best = null;
+            let bestD = 50;
+            data.surface_obs.forEach((s) => {
+              const dd = distAndDirMi(loc.lat, loc.lon, s.lat, s.lon).dist;
+              if (dd < bestD) { bestD = dd; best = s; }
+            });
+            if (best) {
+              tempF = best.temp_f;
+              dewF = best.dewpoint_f;
+              wxTxt = best.wx || '';
+              windTxt = best.wind_mph != null ? `${best.wind_mph} mph ${best.wind_dir_compass || ''}` : '';
+            }
+          }
+          if (tempF == null) return;
+          const pt = map.latLngToContainerPoint([loc.lat, loc.lon]);
+          placedPts.push(pt);
+          const shortName = loc.name.replace(/\s*\(.*?\)\s*/g, '').trim() || loc.name;
+          const isWin = /snow|sleet|freezing|ice|blizzard/i.test(wxTxt);
+          const html = `<div class="temp-pill home ${tempBandClass(tempF)}"><span class="tp-val">${Math.round(tempF)}°${isWin ? '❄' : ''}</span><span class="tp-city">${esc(shortName)}</span></div>`;
+          L.marker([loc.lat, loc.lon], {
+            zIndexOffset: 920,
+            icon: L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 26] })
+          }).bindPopup(
+            `<strong>${esc(loc.name)}</strong><br/>` +
+            `Temp: <b>${tempF}°F</b>` + (dewF != null ? ` · Dewpoint: <b>${dewF}°F</b>` : '') +
+            (windTxt ? `<br/>Wind: ${esc(windTxt)}` : '') +
+            (wxTxt ? `<br/>Conditions: ${esc(wxTxt)}` : '')
+          ).addTo(layers.temps);
+        });
+
+        // 2) Regional & CONUS city stations in view, prioritized by major cities & proximity
+        const candidates = (data.surface_obs || [])
+          .filter((s) => bounds.contains([s.lat, s.lon]))
+          .sort((a, b) => {
+            if (a.priority !== b.priority) return a.priority - b.priority;
+            if (!homeLoc) return 0;
+            const da = distAndDirMi(homeLoc.lat, homeLoc.lon, a.lat, a.lon).dist;
+            const db = distAndDirMi(homeLoc.lat, homeLoc.lon, b.lat, b.lon).dist;
+            return da - db;
+          });
+
+        candidates.forEach((s) => {
+          if (!canPlace(s.lat, s.lon)) return;
+          const badge = s.is_thunder ? '⚡' : (s.is_wintry ? '❄' : '');
+          const showCity = zoom >= 5;
+          const html = `<div class="temp-pill ${tempBandClass(s.temp_f)}"><span class="tp-val">${Math.round(s.temp_f)}°${badge}</span>${showCity ? `<span class="tp-city">${esc(s.city)}</span>` : ''}</div>`;
+          let relLine = '';
+          if (homeLoc) {
+            const rel = distAndDirMi(homeLoc.lat, homeLoc.lon, s.lat, s.lon);
+            const delta = homeTempF != null ? Math.round(s.temp_f - homeTempF) : null;
+            const deltaStr = delta != null ? ` · <b>${delta >= 0 ? '+' : ''}${delta}°F</b> vs Home` : '';
+            relLine = `<br/>${rel.dist} mi ${rel.dir} of Home${deltaStr}`;
+          }
+          const popup =
+            `<strong>${esc(s.city)}${s.state ? ', ' + esc(s.state) : ''}</strong> <span style="color:#94a3b8">(${esc(s.id)})</span><br/>` +
+            `Temp: <b>${s.temp_f}°F</b>` + (s.dewpoint_f != null ? ` · Dewpoint: <b>${s.dewpoint_f}°F</b>` : '') +
+            (s.wind_mph != null ? `<br/>Wind: ${s.wind_mph}${s.gust_mph ? 'G' + s.gust_mph : ''} mph ${esc(s.wind_dir_compass)}` : '') +
+            (s.wx ? `<br/>Weather: <b>${esc(s.wx)}</b>` : '') +
+            relLine;
+
+          L.marker([s.lat, s.lon], {
+            zIndexOffset: 760,
+            icon: L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] })
+          }).bindPopup(popup).addTo(layers.temps);
+        });
       }
 
       function renderCore(core, targetLayer, showEtaPills) {
@@ -256,12 +437,16 @@
             iconSize: [26, 26], iconAnchor: [13, 13]
           });
           L.marker([core.lat, core.lon], { icon, zIndexOffset: 800 })
+            .on('click', () => { STATE.selectedCoreId = core.core_id; renderOverlays(STATE.lastPayload); })
             .bindPopup(popupHtml)
             .addTo(targetLayer);
         } else {
           L.circleMarker([core.lat, core.lon], {
             radius: 6, color: '#fff', weight: 1.5, fillColor: col, fillOpacity: 0.9
-          }).bindPopup(popupHtml).addTo(targetLayer);
+          })
+            .on('click', () => { STATE.selectedCoreId = core.core_id; renderOverlays(STATE.lastPayload); })
+            .bindPopup(popupHtml)
+            .addTo(targetLayer);
         }
       }
 
@@ -269,20 +454,21 @@
         STATE.lastPayload = data;
         if (!data) return;
 
+        // 1) Locations + optional Distance Rings
         layers.locations.clearLayers();
         layers.rings.clearLayers();
         (data.locations || []).forEach((loc) => {
           const isSel = loc.id === data.selectedLocId;
           const icon = L.divIcon({
             className: '',
-            html: `<div class="rv-marker" style="background:${isSel ? '#22c55e' : '#f38020'}"></div>`,
+            html: `<div class="rv-marker" style="background:${isSel ? '#10b981' : '#38bdf8'}"></div>`,
             iconSize: [20, 20], iconAnchor: [10, 10]
           });
           L.marker([loc.lat, loc.lon], { icon, zIndexOffset: 900 })
             .bindPopup(`<strong>${esc(loc.name)}</strong><br/>Shelter: ${esc(String(loc.shelter_type).toUpperCase())} · Radar: ${esc(loc.primary_radar)}`)
             .addTo(layers.locations);
 
-          if (isSel) {
+          if (isSel && STATE.overlays.rings) {
             [5, 15, 30, 60].forEach((mi) => {
               L.circle([loc.lat, loc.lon], {
                 radius: mi * 1609.344,
@@ -293,73 +479,113 @@
           }
         });
 
+        // 2) Severe Warnings + Winter Advisories / Watches / Warnings (lazy-built only when toggled ON)
         layers.warnings.clearLayers();
-        (data.alerts || []).forEach((al) => {
-          if (!al.geometry) return;
-          const tags = [
-            al.tornado_detection ? `Tornado: <b>${esc(al.tornado_detection)}</b>` : '',
-            al.tornado_damage_threat ? `Threat: <b style="color:#ff00cc">${esc(al.tornado_damage_threat)}</b>` : '',
-            al.max_wind_mph ? `Wind: <b>${al.max_wind_mph} mph</b>` : '',
-            al.max_hail_in ? `Hail: <b>${al.max_hail_in}"</b>` : ''
-          ].filter(Boolean).join(' · ');
-          L.geoJSON(al.geometry, { style: () => warningStyle(al.category) })
-            .bindPopup(`<strong>${esc(al.event)}</strong><br/>${esc(al.area_desc)}<br/>${tags}`)
-            .addTo(layers.warnings);
-        });
+        layers.winter.clearLayers();
+        if (STATE.overlays.warnings || STATE.overlays.winter) {
+          (data.alerts || []).forEach((al) => {
+            if (!al.geometry) return;
+            if (STATE.overlays.warnings && ['tornado_emergency', 'tornado_warning', 'severe_warning', 'flash_flood_warning'].includes(al.category)) {
+              const tags = [
+                al.tornado_detection ? `Tornado: <b>${esc(al.tornado_detection)}</b>` : '',
+                al.tornado_damage_threat ? `Threat: <b style="color:#ff00cc">${esc(al.tornado_damage_threat)}</b>` : '',
+                al.max_wind_mph ? `Wind: <b>${al.max_wind_mph} mph</b>` : '',
+                al.max_hail_in ? `Hail: <b>${al.max_hail_in}"</b>` : ''
+              ].filter(Boolean).join(' · ');
+              L.geoJSON(al.geometry, { style: () => warningStyle(al.category) })
+                .bindPopup(`<strong>${esc(al.event)}</strong><br/>${esc(al.area_desc)}<br/>${tags}`)
+                .addTo(layers.warnings);
+            } else if (STATE.overlays.winter && (al.is_winter || ['winter_warning', 'winter_watch', 'winter_advisory', 'cold_advisory'].includes(al.category))) {
+              const expStr = al.expires ? `Expires: ${new Date(al.expires).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
+              const snippet = (al.description || '').replace(/\s+/g, ' ').slice(0, 220);
+              L.geoJSON(al.geometry, { style: () => winterStyle(al.category) })
+                .bindPopup(
+                  `<strong>❄ ${esc(al.event)}</strong><br/>` +
+                  `${esc(al.area_desc)}` +
+                  (expStr ? `<br/><span style="color:#93c5fd">${esc(expStr)}</span>` : '') +
+                  (snippet ? `<br/><span style="color:#cbd5e1">${esc(snippet)}...</span>` : '')
+                )
+                .addTo(layers.winter);
+            }
+          });
+        }
 
+        // 3) Tornado Cores vs Severe Cores
         layers.tornadoes.clearLayers();
         layers.severeCores.clearLayers();
-        (data.likely_cores || []).forEach((core) => {
-          const isTor = core.kind === 'tornado_core' || core.tvs === 'TVS';
-          const showEtas = core.core_id === data.selectedCoreId || (isTor && map.getZoom() >= 8);
-          if (isTor) renderCore(core, layers.tornadoes, showEtas);
-          else renderCore(core, layers.severeCores, core.core_id === data.selectedCoreId);
-        });
+        if (STATE.overlays.tornadoes || STATE.overlays.severeCores) {
+          const activeCoreId = data.selectedCoreId || STATE.selectedCoreId;
+          (data.likely_cores || []).forEach((core) => {
+            const isTor = core.kind === 'tornado_core' || core.tvs === 'TVS';
+            const showEtas = core.core_id === activeCoreId || (isTor && map.getZoom() >= 8);
+            if (isTor && STATE.overlays.tornadoes) {
+              renderCore(core, layers.tornadoes, showEtas);
+            } else if (!isTor && STATE.overlays.severeCores) {
+              renderCore(core, layers.severeCores, core.core_id === activeCoreId);
+            }
+          });
+        }
 
+        // 4) Optional: Storm Cells
         layers.cells.clearLayers();
-        (data.cells || []).forEach((c) => {
-          const col = c.has_tvs ? '#ff00cc' : c.meso_rank >= 5 ? '#ef4444' : c.meso_rank >= 3 ? '#f38020' : '#38bdf8';
-          L.circleMarker([c.lat, c.lon], { radius: c.has_tvs ? 7 : 4.5, color: '#fff', weight: 1, fillColor: col, fillOpacity: 0.85 })
-            .bindPopup(`<strong>Cell ${esc(c.cell_key)}</strong><br/>TVS: ${esc(c.tvs)} · Meso: ${esc(c.meso)} · ${c.max_dbz} dBZ · Hail ${c.hail_in}"<br/>Moving ${esc(c.to_compass)} @ ${c.speed_mph} mph · Beam ${Number(c.beam_height_ft).toLocaleString()} ft`)
-            .addTo(layers.cells);
-        });
+        if (STATE.overlays.cells) {
+          (data.cells || []).forEach((c) => {
+            const col = c.has_tvs ? '#ff00cc' : c.meso_rank >= 5 ? '#ef4444' : c.meso_rank >= 3 ? '#f38020' : '#38bdf8';
+            L.circleMarker([c.lat, c.lon], { radius: c.has_tvs ? 7 : 4.5, color: '#fff', weight: 1, fillColor: col, fillOpacity: 0.85 })
+              .bindPopup(`<strong>Cell ${esc(c.cell_key)}</strong><br/>TVS: ${esc(c.tvs)} · Meso: ${esc(c.meso)} · ${c.max_dbz} dBZ · Hail ${c.hail_in}"<br/>Moving ${esc(c.to_compass)} @ ${c.speed_mph} mph · Beam ${Number(c.beam_height_ft).toLocaleString()} ft`)
+              .addTo(layers.cells);
+          });
+        }
 
+        // 5) Optional: Watches & MDs
         layers.watches.clearLayers();
-        (data.spc_watches || []).forEach((w) => {
-          if (!w.geometry) return;
-          const col = w.type === 'TOR' ? '#fb7185' : '#fbbf24';
-          L.geoJSON(w.geometry, { style: () => ({ color: col, weight: 1.8, dashArray: '6,5', fillColor: col, fillOpacity: 0.05 }) })
-            .bindPopup(`<strong>${esc(w.label)}</strong>`).addTo(layers.watches);
-        });
-        (data.spc_mcds || []).forEach((m) => {
-          if (!m.geometry) return;
-          L.geoJSON(m.geometry, { style: () => ({ color: '#a855f7', weight: 1.5, dashArray: '4,4', fillOpacity: 0.04 }) })
-            .bindPopup(`<strong>SPC MD #${esc(m.number)}</strong><br/>${esc(m.concerning)}`).addTo(layers.watches);
-        });
+        if (STATE.overlays.watches) {
+          (data.spc_watches || []).forEach((w) => {
+            if (!w.geometry) return;
+            const col = w.type === 'TOR' ? '#fb7185' : '#fbbf24';
+            L.geoJSON(w.geometry, { style: () => ({ color: col, weight: 1.8, dashArray: '6,5', fillColor: col, fillOpacity: 0.05 }) })
+              .bindPopup(`<strong>${esc(w.label)}</strong>`).addTo(layers.watches);
+          });
+          (data.spc_mcds || []).forEach((m) => {
+            if (!m.geometry) return;
+            L.geoJSON(m.geometry, { style: () => ({ color: '#a855f7', weight: 1.5, dashArray: '4,4', fillOpacity: 0.04 }) })
+              .bindPopup(`<strong>SPC MD #${esc(m.number)}</strong><br/>${esc(m.concerning)}`).addTo(layers.watches);
+          });
+        }
 
+        // 6) Optional: SPC Tornado Outlook
         layers.outlookTorn.clearLayers();
-        (data.spc_outlook_torn || []).forEach((f) => {
-          if (!f.geometry) return;
-          L.geoJSON(f.geometry, {
-            style: () => ({ color: f.is_significant ? '#fff' : (f.stroke || '#f43f5e'), weight: 1.6, dashArray: f.is_significant ? '4,4' : null, fillColor: f.fill || '#f43f5e', fillOpacity: 0.14 })
-          }).bindPopup(`<strong>SPC Day 1 Tornado Risk:</strong> ${esc(f.label2 || f.label)}`).addTo(layers.outlookTorn);
-        });
+        if (STATE.overlays.outlookTorn) {
+          (data.spc_outlook_torn || []).forEach((f) => {
+            if (!f.geometry) return;
+            L.geoJSON(f.geometry, {
+              style: () => ({ color: f.is_significant ? '#fff' : (f.stroke || '#f43f5e'), weight: 1.6, dashArray: f.is_significant ? '4,4' : null, fillColor: f.fill || '#f43f5e', fillOpacity: 0.14 })
+            }).bindPopup(`<strong>SPC Day 1 Tornado Risk:</strong> ${esc(f.label2 || f.label)}`).addTo(layers.outlookTorn);
+          });
+        }
 
+        // 7) Optional: Spotter Reports (LSR)
         layers.lsr.clearLayers();
-        (data.lsr_reports || []).forEach((r) => {
-          const col = r.category === 'tornado' ? '#ff00cc' : r.category === 'hail' ? '#38bdf8' : '#f38020';
-          L.circleMarker([r.lat, r.lon], { radius: r.category === 'tornado' ? 7 : 4.5, color: '#fff', weight: 1.2, fillColor: col, fillOpacity: 0.9 })
-            .bindPopup(`<strong>${esc(r.type_name)}</strong> (${r.age_min != null ? Math.round(r.age_min) + 'm ago' : ''})<br/>${esc(r.city)}, ${esc(r.state)}<br/>${esc(r.remark)}`)
-            .addTo(layers.lsr);
-        });
+        if (STATE.overlays.lsr) {
+          (data.lsr_reports || []).forEach((r) => {
+            const col = r.category === 'tornado' ? '#ff00cc' : r.category === 'hail' ? '#38bdf8' : '#f38020';
+            L.circleMarker([r.lat, r.lon], { radius: r.category === 'tornado' ? 7 : 4.5, color: '#fff', weight: 1.2, fillColor: col, fillOpacity: 0.9 })
+              .bindPopup(`<strong>${esc(r.type_name)}</strong> (${r.age_min != null ? Math.round(r.age_min) + 'm ago' : ''})<br/>${esc(r.city)}, ${esc(r.state)}<br/>${esc(r.remark)}`)
+              .addTo(layers.lsr);
+          });
+        }
 
+        // 8) Optional: Radar Sites
         layers.radars.clearLayers();
-        (data.regional_radars || []).forEach((r) => {
-          L.marker([r.lat, r.lon], {
-            icon: L.divIcon({ className: '', html: `<div class="radar-chip">${esc(r.id)}</div>`, iconSize: [40, 16], iconAnchor: [20, 8] })
-          }).bindPopup(`<strong>${esc(r.id)} — ${esc(r.name)}</strong><br/><button onclick="window._switchRadar('${esc(r.id)}')" style="margin-top:6px;padding:6px 10px;background:#f38020;color:#121214;border:none;border-radius:7px;font-weight:800">View Velocity Here</button>`).addTo(layers.radars);
-        });
+        if (STATE.overlays.radars) {
+          (data.regional_radars || []).forEach((r) => {
+            L.marker([r.lat, r.lon], {
+              icon: L.divIcon({ className: '', html: `<div class="radar-chip">${esc(r.id)}</div>`, iconSize: [40, 16], iconAnchor: [20, 8] })
+            }).bindPopup(`<strong>${esc(r.id)} — ${esc(r.name)}</strong><br/><button onclick="window._switchRadar('${esc(r.id)}')" style="margin-top:6px;padding:6px 10px;background:#f38020;color:#121214;border:none;border-radius:7px;font-weight:800">View Velocity Here</button>`).addTo(layers.radars);
+          });
+        }
 
+        renderTemperatureLayer(data);
         syncOverlayVisibility();
       }
 
@@ -368,6 +594,16 @@
           window.AndroidBridge.onMapPicked(e.latlng.lat, e.latlng.lng);
         }
       });
+
+      let tempRedrawTimer = null;
+      function scheduleTempRedraw() {
+        if (tempRedrawTimer) clearTimeout(tempRedrawTimer);
+        tempRedrawTimer = setTimeout(() => {
+          if (STATE.lastPayload) renderTemperatureLayer(STATE.lastPayload);
+        }, 120);
+      }
+      map.on('zoomend', () => { if (STATE.lastPayload) renderOverlays(STATE.lastPayload); });
+      map.on('moveend', scheduleTempRedraw);
 
       window._switchRadar = (rid) => {
         if (window.AndroidBridge) window.AndroidBridge.onSwitchRadar(rid);
@@ -390,6 +626,7 @@
             activeSingleLayer.setOpacity(opacity);
           }
         },
+        preloadLoop: preloadHistoryFrames,
         refreshRadar: () => rebuildRadar(),
         setFrame: (idx) => {
           STATE.frameIdx = idx;
@@ -400,7 +637,8 @@
         },
         setOverlays: (ovObj) => {
           STATE.overlays = Object.assign(STATE.overlays, ovObj);
-          syncOverlayVisibility();
+          if (STATE.lastPayload) renderOverlays(STATE.lastPayload);
+          else syncOverlayVisibility();
         },
         setPickMode: (on) => { STATE.pickMapMode = Boolean(on); },
         setView: (lat, lon, zoom) => { map.setView([lat, lon], zoom || 9, { animate: true }); },

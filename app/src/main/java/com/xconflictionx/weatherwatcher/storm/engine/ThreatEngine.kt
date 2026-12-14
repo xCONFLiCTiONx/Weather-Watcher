@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.engine
+package com.xconflictionx.weatherwatcher.storm.engine
 
 import com.xconflictionx.weatherwatcher.storm.data.*
 import kotlin.math.max
@@ -31,7 +31,8 @@ object ThreatEngine {
         shelterType: String,
         etaMin: Double?,
         isViolent: Boolean,
-        isWindOnly: Boolean
+        isWindOnly: Boolean,
+        winterOnly: Boolean = false
     ): String {
         val isRv = shelterType == "rv"
         val isUnderground = shelterType == "underground"
@@ -40,6 +41,10 @@ object ThreatEngine {
             return "No immediate severe storm threat to this location. Normal activity."
         }
         if (tier == 1) {
+            if (winterOnly) {
+                return "Winter weather / thermal boundary active — closely watching radar, surface temperatures, " +
+                    "and upstream SW airmass for any transition to severe storms. No shelter alarm needed right now."
+            }
             return if (isRv) {
                 "Stay weather-aware. Charge phone/power bank, keep keys and shoes ready, and watch the live track. " +
                     "No need to leave the RV yet unless storms tighten or shift onto your track."
@@ -93,7 +98,9 @@ object ThreatEngine {
         spcMcds: List<SpcMcd>,
         spcOutlooks: SpcOutlooks,
         lsrReports: List<LsrReport>,
-        quietBroadRotation: Boolean = true
+        quietBroadRotation: Boolean = true,
+        localWeather: LocalWeather? = null,
+        surfaceObs: List<SurfaceObservation> = emptyList()
     ): LocationAssessment {
         val lat = location.lat
         val lon = location.lon
@@ -225,6 +232,68 @@ object ThreatEngine {
                     }
                 }
             }
+        }
+
+        // 2b) Track Winter Weather Advisories / Watches / Warnings (Close-Watch, NO alarm spam!)
+        val locZones = setOfNotNull(
+            localWeather?.zoneUrl?.ifBlank { null },
+            localWeather?.countyUrl?.ifBlank { null }
+        )
+        val localWinterAlerts = mutableListOf<WinterAlertSummary>()
+        val nearbyWinterAlerts = mutableListOf<WinterAlertSummary>()
+        for (al in alerts) {
+            if (al.category !in setOf("winter_warning", "winter_watch", "winter_advisory", "cold_advisory")) continue
+            val geom = al.geometry
+            val insideW = (locZones.isNotEmpty() && al.affectedZones.any { it in locZones }) ||
+                (geom != null && GeoMath.pointInGeoJson(lat, lon, geom))
+            if (insideW) {
+                localWinterAlerts.add(
+                    WinterAlertSummary(
+                        id = al.id,
+                        event = al.event,
+                        category = al.category,
+                        headline = al.headline.ifBlank { al.event },
+                        areaDesc = al.areaDesc,
+                        expires = al.expires
+                    )
+                )
+            } else {
+                val distW = (if (geom != null) GeoMath.minDistanceToGeometryMi(lat, lon, geom) else null)
+                    ?: al.centroid?.let { GeoMath.haversineMi(lat, lon, it.lat, it.lon) }
+                if (distW != null && distW <= earlyRadius) {
+                    nearbyWinterAlerts.add(
+                        WinterAlertSummary(
+                            id = al.id,
+                            event = al.event,
+                            category = al.category,
+                            headline = al.headline.ifBlank { al.event },
+                            areaDesc = al.areaDesc,
+                            expires = al.expires,
+                            distanceMi = GeoMath.roundTo(distW, 1)
+                        )
+                    )
+                }
+            }
+        }
+
+        val thermalContrast = SurfaceCollector.analyzeThermalContrast(
+            lat = lat,
+            lon = lon,
+            localWeather = localWeather,
+            surfaceObs = surfaceObs,
+            winterAdvisoryActive = localWinterAlerts.isNotEmpty()
+        )
+
+        val hadSevereTier = tier > 0
+        if (localWinterAlerts.isNotEmpty()) {
+            tier = max(tier, 1)
+            for (wa in localWinterAlerts.take(2)) {
+                reasons.add("${wa.event} active for your area — watching weather closely (silent monitor)")
+            }
+        }
+        if (thermalContrast.baroclinicWatch) {
+            tier = max(tier, 1)
+            reasons.add(thermalContrast.summary)
         }
 
         // 3) Evaluate every Likely Tornado / Severe Core by CPA & ETA
@@ -385,7 +454,13 @@ object ThreatEngine {
         passingStorms.sortBy { it.distanceMi }
 
         val meta = TIER_META[tier] ?: TIER_META[0]!!
-        val advice = shelterAdvice(tier, shelterType, primaryEta, isViolentThreat, isWindOnly)
+        val winterOnly = tier == 1 &&
+            !hadSevereTier &&
+            threats.isEmpty() &&
+            activeWatches.isEmpty() &&
+            activeMcds.isEmpty() &&
+            (localWinterAlerts.isNotEmpty() || thermalContrast.baroclinicWatch)
+        val advice = shelterAdvice(tier, shelterType, primaryEta, isViolentThreat, isWindOnly, winterOnly = winterOnly)
 
         return LocationAssessment(
             locationId = location.id,
@@ -396,8 +471,8 @@ object ThreatEngine {
             shelterLabel = StormConstants.SHELTER_PROFILES[shelterType]?.label ?: shelterType,
             primaryRadar = location.primaryRadar,
             tier = tier,
-            statusLabel = meta.name,
-            badge = meta.badge,
+            statusLabel = if (winterOnly) "WINTER / FRONTAL CLOSE WATCH" else meta.name,
+            badge = if (winterOnly) "CLOSE WATCH" else meta.badge,
             colorHex = meta.colorHex,
             bgHex = meta.bgHex,
             isViolentThreat = isViolentThreat,
@@ -412,7 +487,14 @@ object ThreatEngine {
             activeMcds = activeMcds.map { "MD #${it.number}: ${it.concerning}" },
             spcOutlook = SpcLocationSummary(spcCat, spcTorn, spcSigTorn),
             nearbyTornadoReports = nearbyTorLsrs.take(5),
-            suppressedNoiseCount = suppressedNoiseCount
+            suppressedNoiseCount = suppressedNoiseCount,
+            winterWatch = WinterWatchSummary(
+                active = localWinterAlerts.isNotEmpty() || nearbyWinterAlerts.isNotEmpty() || thermalContrast.baroclinicWatch,
+                localAlerts = localWinterAlerts.take(6),
+                nearbyAlerts = nearbyWinterAlerts.take(6)
+            ),
+            thermalContrast = thermalContrast,
+            isSilentCloseWatch = winterOnly
         )
     }
 }

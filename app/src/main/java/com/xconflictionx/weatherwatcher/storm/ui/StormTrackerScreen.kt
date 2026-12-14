@@ -124,9 +124,12 @@ fun StormTrackerScreen(
 
         val selectedLoc = state.locations.firstOrNull { it.id == ui.selectedLocId } ?: state.locations.firstOrNull()
         val assessment = state.assessments.firstOrNull { it.locationId == selectedLoc?.id } ?: state.assessments.firstOrNull()
+        val insight = state.insights.firstOrNull { it.locationId == selectedLoc?.id } ?: state.insights.firstOrNull()
         val localWx = selectedLoc?.let { state.localWeather[it.id] }
         val tier = assessment?.tier ?: 0
         val threatCount = (assessment?.activeThreats?.size ?: 0) + (assessment?.insideWarningCount ?: 0)
+        val insightTrigCount = insight?.qualifyingTriggers?.size ?: 0
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
         Box(modifier = Modifier.fillMaxSize().background(AppBg)) {
             // 1) Full-Bleed Live Interactive Radar Map
@@ -139,6 +142,7 @@ fun StormTrackerScreen(
                 basemap = ui.basemap,
                 overlays = ui.overlays,
                 frameIdx = ui.frameIdx,
+                playing = ui.playing,
                 pickMapMode = ui.pickMapMode,
                 cameraTarget = ui.cameraTarget,
                 refreshSeq = ui.refreshSeq,
@@ -210,7 +214,7 @@ fun StormTrackerScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                val temp = localWx?.current?.tempF
+                                val temp = localWx?.current?.tempF ?: assessment?.thermalContrast?.localTempF
                                 if (temp != null) {
                                     Text(
                                         text = "${temp.roundToInt()}°F",
@@ -252,6 +256,68 @@ fun StormTrackerScreen(
                                 softWrap = false
                             )
                         }
+                    }
+                }
+
+                // Urgent RV / Shelter Card (ONLY visible on Tier 2-4!)
+                if (assessment != null && tier >= 2) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 66.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(tierContainer(tier).copy(alpha = 0.94f))
+                            .border(1.2.dp, tierColor(tier), RoundedCornerShape(16.dp))
+                            .clickable {
+                                vm.selectTab(InfoTab.STORMS)
+                                vm.openSheet(ActiveSheet.INFO)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0x66000000))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    assessment.badge,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            assessment.primaryEtaMin?.let { eta ->
+                                Text(
+                                    text = "~${eta.roundToInt()}m ETA",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        Text(
+                            text = assessment.statusLabel,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = assessment.shelterAdvice,
+                            color = Color(0xFFF1F5F9),
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -298,12 +364,12 @@ fun StormTrackerScreen(
                 }
             }
 
-            // 3) Right-Edge Floating Action Rail
+            // 3) Right-Edge Floating Action Rail (thumb-friendly on mobile)
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 RailButton(
                     icon = Icons.Rounded.Layers,
@@ -320,9 +386,16 @@ fun StormTrackerScreen(
                 )
                 RailButton(
                     icon = Icons.Rounded.MyLocation,
-                    label = if (gps.active && state.settings.followGpsEnabled) "GPS" else "Pin",
+                    label = if (gps.active && state.settings.followGpsEnabled) "GPS" else "Home",
                     active = gps.active && state.settings.followGpsEnabled,
                     onClick = { if (selectedLoc != null) vm.centerOnSelectedLocation() else requestGps() }
+                )
+                RailButton(
+                    icon = Icons.Rounded.Insights,
+                    label = "Insights",
+                    active = ui.activeSheet == ActiveSheet.INSIGHTS,
+                    badgeCount = insightTrigCount,
+                    onClick = { vm.toggleSheet(ActiveSheet.INSIGHTS) }
                 )
                 RailButton(
                     icon = Icons.Rounded.NotificationsActive,
@@ -355,10 +428,10 @@ fun StormTrackerScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xE8151518))
-                    .border(1.dp, BorderColor, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xEB151518))
+                    .border(1.dp, BorderColor, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -408,6 +481,13 @@ fun StormTrackerScreen(
                     )
                 }
 
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(BorderColor)
+                )
+
                 val (legLabel, legColors) = when (ui.radarProduct) {
                     RadarProduct.SITE_BVEL, RadarProduct.SITE_SRV -> "VEL" to listOf(Color(0xFF00FF00), Color(0xFF009900), Color(0xFF334155), Color(0xFFDC2626), Color(0xFFFF00CC))
                     RadarProduct.SITE_BDHC -> "DEBRIS" to listOf(Color(0xFF38BDF8), Color(0xFF22C55E), Color(0xFFFACC15), Color(0xFFEF4444), Color(0xFFD946EF))
@@ -418,7 +498,7 @@ fun StormTrackerScreen(
                     Text(legLabel, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
-                            .width(56.dp)
+                            .width(52.dp)
                             .height(7.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(Brush.horizontalGradient(legColors))
@@ -430,6 +510,7 @@ fun StormTrackerScreen(
             if (ui.activeSheet != ActiveSheet.NONE) {
                 ModalBottomSheet(
                     onDismissRequest = { vm.closeSheets() },
+                    sheetState = sheetState,
                     containerColor = DrawerBg,
                     dragHandle = { BottomSheetDefaults.DragHandle(color = BorderColor) }
                 ) {
@@ -442,6 +523,12 @@ fun StormTrackerScreen(
                             vm = vm,
                             onRequestGps = ::requestGps,
                             onRequestBackgroundGps = ::requestBackgroundGps,
+                            onClose = { vm.closeSheets() }
+                        )
+                        ActiveSheet.INSIGHTS -> InsightsSheetContent(
+                            state = state,
+                            ui = ui,
+                            vm = vm,
                             onClose = { vm.closeSheets() }
                         )
                         ActiveSheet.NONE -> Unit
@@ -463,17 +550,17 @@ private fun RailButton(
     Box {
         Column(
             modifier = Modifier
-                .width(56.dp)
+                .width(52.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (active) OrangeContainer else Color(0xE6151518))
                 .border(1.dp, if (active) OrangeAccent else BorderColor, RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
-                .padding(vertical = 8.dp),
+                .padding(vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = if (active) OrangeBright else TextPrimary, modifier = Modifier.size(20.dp))
-            Text(label, color = if (active) OrangeBright else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Icon(icon, contentDescription = label, tint = if (active) OrangeBright else TextPrimary, modifier = Modifier.size(19.dp))
+            Text(label, color = if (active) OrangeBright else TextMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         if (badgeCount > 0) {
             Box(

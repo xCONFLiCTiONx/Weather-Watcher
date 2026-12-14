@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.engine
+package com.xconflictionx.weatherwatcher.storm.engine
 
 import com.xconflictionx.weatherwatcher.storm.data.*
 import com.xconflictionx.weatherwatcher.storm.notifications.StormNotificationManager
@@ -32,6 +32,10 @@ class StormEngine(
     private var spcMcds: List<SpcMcd> = emptyList()
     private var spcOutlooks: SpcOutlooks = SpcOutlooks()
     private val localWeather = mutableMapOf<String, LocalWeather>()
+    private var surfaceObs: List<SurfaceObservation> = emptyList()
+    private val cellPersistence = mutableMapOf<String, Int>()
+    private val prevCellMetrics = mutableMapOf<String, Pair<Double, Int>>()
+    private var cellTrends: Map<String, String> = emptyMap()
 
     private var drillPayload: DrillPayload? = null
 
@@ -42,7 +46,8 @@ class StormEngine(
         "spc_watches" to FeedStatus(),
         "spc_mcds" to FeedStatus(),
         "spc_outlooks" to FeedStatus(),
-        "local_weather" to FeedStatus()
+        "local_weather" to FeedStatus(),
+        "surface_obs" to FeedStatus()
     )
     private val lastPollMs = mutableMapOf<String, Long>().apply {
         feeds.keys.forEach { this[it] = 0L }
@@ -147,14 +152,36 @@ class StormEngine(
         val spcWatchInterval = when { fastMode -> StormConstants.POLL_SPC_WATCH_MS; watchMode -> 300_000L; else -> 600_000L }
         val spcOutlookInterval = if (fastMode) StormConstants.POLL_SPC_OUTLOOK_MS else 1_800_000L
         val localWxInterval = when { isForegroundUi -> StormConstants.POLL_LOCAL_WX_MS; watchMode -> 900_000L; else -> 1_800_000L }
+        val surfaceInterval = when { isForegroundUi -> StormConstants.POLL_SURFACE_MS; watchMode -> 900_000L; else -> 1_800_000L }
 
         val jobs = mutableListOf<Deferred<Boolean>>()
+
+        if (now - (lastPollMs["surface_obs"] ?: 0L) >= surfaceInterval) {
+            lastPollMs["surface_obs"] = now
+            jobs += async {
+                try {
+                    val sobs = SurfaceCollector.fetchSurfaceObservations()
+                    synchronized(lock) { surfaceObs = sobs }
+                    markFeed("surface_obs", sobs.isNotEmpty(), sobs.size)
+                    recompute(dispatchNotifications = false)
+                    true
+                } catch (e: Exception) {
+                    markFeed("surface_obs", false, error = e.message)
+                    false
+                }
+            }
+        }
 
         if (now - (lastPollMs["nws_alerts"] ?: 0L) >= nwsInterval) {
             lastPollMs["nws_alerts"] = now
             jobs += async {
                 try {
-                    val res = StormCollectors.fetchNwsAlerts(settings.nwsStates, settings.coverageMode)
+                    val prioZones = synchronized(lock) {
+                        localWeather.values.flatMap { listOf(it.zoneUrl, it.countyUrl) }
+                            .filter { it.isNotBlank() }
+                            .toSet()
+                    }
+                    val res = StormCollectors.fetchNwsAlerts(settings.nwsStates, settings.coverageMode, prioZones)
                     synchronized(lock) { alerts = res }
                     markFeed("nws_alerts", true, res.size)
                     // Push warnings to map immediately without waiting for slower SPC/forecast feeds
@@ -173,7 +200,31 @@ class StormEngine(
                 try {
                     val maxD = if (settings.coverageMode == "us") 0.0 else 380.0
                     val res = StormCollectors.fetchNexradStormCells(clat, clon, maxD)
-                    synchronized(lock) { rawCells = res }
+                    synchronized(lock) {
+                        rawCells = res
+                        val seenKeys = HashSet<String>(res.size)
+                        val newTrends = HashMap<String, String>()
+                        for (c in res) {
+                            val ck = c.cellKey
+                            seenKeys.add(ck)
+                            if (c.hasTvs || c.mesoRank >= 4) {
+                                cellPersistence[ck] = minOf(20, (cellPersistence[ck] ?: 0) + 1)
+                            }
+                            val prevM = prevCellMetrics[ck]
+                            if (prevM != null) {
+                                val (prevDbz, prevMeso) = prevM
+                                newTrends[ck] = when {
+                                    c.maxDbz <= prevDbz - 8.0 && c.mesoRank < prevMeso -> "weakening"
+                                    c.maxDbz >= prevDbz + 6.0 || c.mesoRank > prevMeso -> "intensifying"
+                                    else -> "steady"
+                                }
+                            }
+                            prevCellMetrics[ck] = c.maxDbz to c.mesoRank
+                        }
+                        cellPersistence.keys.retainAll(seenKeys)
+                        prevCellMetrics.keys.retainAll(seenKeys)
+                        cellTrends = newTrends
+                    }
                     db.recordCellPositions(res)
                     markFeed("nexrad_cells", true, res.size)
                     // Push storm cells & likely cores immediately
@@ -282,6 +333,9 @@ class StormEngine(
         val curMcds: List<SpcMcd>
         val curOutlooks: SpcOutlooks
         val curWeather: Map<String, LocalWeather>
+        val curSurfaceObs: List<SurfaceObservation>
+        val curPersistence: Map<String, Int>
+        val curTrends: Map<String, String>
         val activeDrill: String?
         val source: String
         val feedsSnapshot: Map<String, FeedStatus>
@@ -308,13 +362,17 @@ class StormEngine(
                 source = "live"
             }
             curWeather = localWeather.toMap()
+            curSurfaceObs = surfaceObs
+            curPersistence = if (source == "live") cellPersistence.toMap() else emptyMap()
+            curTrends = if (source == "live") cellTrends else emptyMap()
             feedsSnapshot = feeds.toMap()
         }
 
         val trails = if (source == "live") db.getCellTrails(curRawCells.map { it.cellKey }) else emptyMap()
         val fused = StormFusionEngine.fuseStormTracks(curAlerts, curRawCells, curLsrs, trails)
 
-        val assessments = locs.filter { it.enabled }.map { loc ->
+        val enabledLocs = locs.filter { it.enabled }
+        val assessments = enabledLocs.map { loc ->
             ThreatEngine.evaluateLocationThreat(
                 location = loc,
                 alerts = curAlerts,
@@ -324,7 +382,26 @@ class StormEngine(
                 spcMcds = curMcds,
                 spcOutlooks = curOutlooks,
                 lsrReports = curLsrs,
-                quietBroadRotation = settings.quietBroadRotation
+                quietBroadRotation = settings.quietBroadRotation,
+                localWeather = curWeather[loc.id],
+                surfaceObs = curSurfaceObs
+            )
+        }
+
+        val insights = enabledLocs.map { loc ->
+            MeteorologistEngine.evaluateMeteorologistInsight(
+                location = loc,
+                alerts = curAlerts,
+                likelyCores = fused.likelyCores,
+                cells = fused.cells,
+                spcWatches = curWatches,
+                spcMcds = curMcds,
+                spcOutlooks = curOutlooks,
+                lsrReports = curLsrs,
+                cellPersistence = curPersistence,
+                cellTrends = curTrends,
+                localWeather = curWeather[loc.id],
+                surfaceObs = curSurfaceObs
             )
         }
 
@@ -356,6 +433,7 @@ class StormEngine(
             locations = locs,
             settings = settings,
             assessments = assessments,
+            insights = insights,
             likelyCores = fused.likelyCores,
             cells = fused.cells,
             alerts = curAlerts,
@@ -364,6 +442,7 @@ class StormEngine(
             spcOutlooks = curOutlooks,
             lsrReports = curLsrs,
             localWeather = curWeather,
+            surfaceObs = curSurfaceObs,
             nearestRadars = StormCollectors.nearestRadars(clat, clon, 6),
             regionalRadars = StormConstants.REGIONAL_RADARS,
             alertHistory = db.listAlertLog(30),

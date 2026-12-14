@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.data
+package com.xconflictionx.weatherwatcher.storm.data
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,6 +31,7 @@ object StormConstants {
     const val POLL_SPC_WATCH_MS = 120_000L
     const val POLL_SPC_OUTLOOK_MS = 600_000L
     const val POLL_LOCAL_WX_MS = 300_000L
+    const val POLL_SURFACE_MS = 300_000L
 
     val DEFAULT_NWS_STATES = listOf("AR", "MO", "OK", "TN", "KS", "TX", "LA", "MS", "KY", "IL")
 
@@ -159,7 +160,10 @@ data class NwsAlert(
     val motion: StormMotion?,
     val centroid: GeoPoint?,
     val geometry: GeoJsonGeometry?,
-    val isSeverePriority: Boolean
+    val isSeverePriority: Boolean,
+    val isWinter: Boolean = false,
+    val affectedZones: List<String> = emptyList(),
+    val ugcCodes: List<String> = emptyList()
 )
 
 data class IntensityBand(
@@ -308,7 +312,59 @@ data class LocalWeather(
     val wfo: String,
     val radarStation: String,
     val current: CurrentConditions?,
-    val forecastPeriods: List<ForecastPeriod>
+    val forecastPeriods: List<ForecastPeriod>,
+    val countyUrl: String = "",
+    val zoneUrl: String = ""
+)
+
+data class SurfaceObservation(
+    val id: String,
+    val city: String,
+    val state: String,
+    val priority: Int,
+    val lat: Double,
+    val lon: Double,
+    val tempF: Double,
+    val dewpointF: Double?,
+    val windMph: Double?,
+    val gustMph: Double?,
+    val windDirDeg: Double?,
+    val windDirCompass: String,
+    val wx: String,
+    val wxRaw: String,
+    val isWintry: Boolean,
+    val isThunder: Boolean,
+    val observedAt: String?
+)
+
+data class UpstreamStation(
+    val id: String,
+    val city: String,
+    val state: String,
+    val lat: Double,
+    val lon: Double,
+    val distanceMi: Double,
+    val bearingCompass: String,
+    val tempF: Double,
+    val dewpointF: Double?,
+    val windMph: Double?,
+    val windDirCompass: String,
+    val wx: String,
+    val isThunder: Boolean,
+    val deltaF: Double?
+)
+
+data class ThermalContrast(
+    val localTempF: Double? = null,
+    val localDewpointF: Double? = null,
+    val localWxText: String = "",
+    val localIsWintry: Boolean = false,
+    val warmestSw: UpstreamStation? = null,
+    val warmSectorDeltaF: Double? = null,
+    val baroclinicWatch: Boolean = false,
+    val level: String = "normal",
+    val summary: String = "No unusual warm-sector temperature contrast detected SW/S of your location.",
+    val upstreamSw: List<UpstreamStation> = emptyList()
 )
 
 data class LikelyCore(
@@ -388,6 +444,100 @@ data class InsideWarningSummary(
     val expires: String?
 )
 
+data class WinterAlertSummary(
+    val id: String,
+    val event: String,
+    val category: String,
+    val headline: String,
+    val areaDesc: String,
+    val expires: String?,
+    val distanceMi: Double? = null
+)
+
+data class WinterWatchSummary(
+    val active: Boolean = false,
+    val localAlerts: List<WinterAlertSummary> = emptyList(),
+    val nearbyAlerts: List<WinterAlertSummary> = emptyList()
+)
+
+data class QualifyingTrigger(
+    val kind: String,
+    val tier: Int,
+    val episodeKey: String,
+    val title: String,
+    val summary: String,
+    val action: String
+)
+
+data class WatchedWinterAlert(
+    val id: String,
+    val event: String,
+    val category: String,
+    val headline: String,
+    val areaDesc: String,
+    val expires: String?,
+    val inArea: Boolean,
+    val distanceMi: Double
+)
+
+data class WatchedLocalStorm(
+    val cellKey: String,
+    val radarId: String,
+    val radarCount: Int,
+    val distanceMi: Double,
+    val bearing: String,
+    val cpaMi: Double,
+    val etaMin: Double?,
+    val approaching: Boolean,
+    val passingSide: String,
+    val toCompass: String,
+    val speedMph: Double,
+    val maxDbz: Double,
+    val vil: Double,
+    val topKft: Double,
+    val hailIn: Double,
+    val posh: Int,
+    val tvs: String,
+    val meso: String,
+    val mesoRank: Int,
+    val beamHeightFt: Int,
+    val scans: Int,
+    val trend: String,
+    val verdict: String,
+    val detail: String,
+    val alertKind: String?,
+    val lat: Double,
+    val lon: Double
+)
+
+data class MeteorologistEnvironment(
+    val spcCategorical: String,
+    val spcTornado: String,
+    val spcSigTornado: Boolean,
+    val spcHail: String,
+    val spcWind: String,
+    val activeWatches: List<String>,
+    val activeMcds: List<String>,
+    val currentWx: CurrentConditions?
+)
+
+data class MeteorologistInsight(
+    val locationId: String,
+    val locationName: String,
+    val alertRadiusMi: Double,
+    val earlyWarningRadiusMi: Double,
+    val posture: String,
+    val postureLevel: Int,
+    val closeWatchMode: Boolean,
+    val qualifyingTriggers: List<QualifyingTrigger>,
+    val watchedWinterAlerts: List<WatchedWinterAlert>,
+    val thermalContrast: ThermalContrast,
+    val watchedLocalStorms: List<WatchedLocalStorm>,
+    val filteredCount: Int,
+    val environment: MeteorologistEnvironment,
+    val evaluatedAt: String
+)
+
 data class LocationAssessment(
     val locationId: String,
     val locationName: String,
@@ -413,7 +563,10 @@ data class LocationAssessment(
     val activeMcds: List<String>,
     val spcOutlook: SpcLocationSummary,
     val nearbyTornadoReports: List<LsrReport>,
-    val suppressedNoiseCount: Int
+    val suppressedNoiseCount: Int,
+    val winterWatch: WinterWatchSummary = WinterWatchSummary(),
+    val thermalContrast: ThermalContrast = ThermalContrast(),
+    val isSilentCloseWatch: Boolean = false
 )
 
 data class AlertLogEntry(
@@ -479,6 +632,8 @@ enum class BasemapStyle(val code: String, val label: String) {
 data class OverlayVisibility(
     val warnings: Boolean = true,
     val tornadoes: Boolean = true,
+    val temps: Boolean = true,
+    val winter: Boolean = true,
     val severeCores: Boolean = false,
     val cells: Boolean = false,
     val watches: Boolean = false,
@@ -494,6 +649,7 @@ data class StormState(
     val locations: List<MonitoredLocation> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val assessments: List<LocationAssessment> = emptyList(),
+    val insights: List<MeteorologistInsight> = emptyList(),
     val likelyCores: List<LikelyCore> = emptyList(),
     val cells: List<NexradCell> = emptyList(),
     val alerts: List<NwsAlert> = emptyList(),
@@ -502,6 +658,7 @@ data class StormState(
     val spcOutlooks: SpcOutlooks = SpcOutlooks(),
     val lsrReports: List<LsrReport> = emptyList(),
     val localWeather: Map<String, LocalWeather> = emptyMap(),
+    val surfaceObs: List<SurfaceObservation> = emptyList(),
     val nearestRadars: List<RadarSite> = emptyList(),
     val regionalRadars: List<RadarSite> = StormConstants.REGIONAL_RADARS,
     val alertHistory: List<AlertLogEntry> = emptyList(),
@@ -530,15 +687,23 @@ object MapJsonSerializer {
         }
         root.put("locations", locsArr)
 
+        val alertCategories = setOf(
+            "tornado_emergency", "tornado_warning", "severe_warning", "flash_flood_warning",
+            "winter_warning", "winter_watch", "winter_advisory", "cold_advisory"
+        )
         val alertsArr = JSONArray()
         for (a in state.alerts) {
             if (a.geometry == null) continue
-            if (a.category !in setOf("tornado_emergency", "tornado_warning", "severe_warning", "flash_flood_warning")) continue
+            if (a.category !in alertCategories) continue
+            val descSnippet = a.description.replace(Regex("""\s+"""), " ").trim().take(240)
             alertsArr.put(JSONObject().apply {
                 put("id", a.id)
                 put("event", a.event)
                 put("category", a.category)
+                put("is_winter", a.isWinter)
                 put("area_desc", a.areaDesc)
+                put("expires", a.expires ?: JSONObject.NULL)
+                put("description", descSnippet)
                 put("tornado_detection", a.tornadoDetection ?: JSONObject.NULL)
                 put("tornado_damage_threat", a.tornadoDamageThreat ?: JSONObject.NULL)
                 put("max_wind_mph", a.maxWindMph ?: JSONObject.NULL)
@@ -665,6 +830,48 @@ object MapJsonSerializer {
             })
         }
         root.put("regional_radars", radarsArr)
+
+        val localWxObj = JSONObject()
+        for ((locId, wx) in state.localWeather) {
+            val cur = wx.current ?: continue
+            localWxObj.put(
+                locId,
+                JSONObject().apply {
+                    put(
+                        "current",
+                        JSONObject().apply {
+                            put("temp_f", cur.tempF ?: JSONObject.NULL)
+                            put("dewpoint_f", cur.dewpointF ?: JSONObject.NULL)
+                            put("text", cur.text)
+                            put("wind_mph", cur.windMph ?: JSONObject.NULL)
+                            put("wind_dir_compass", cur.windDirCompass)
+                        }
+                    )
+                }
+            )
+        }
+        root.put("local_weather", localWxObj)
+
+        val surfArr = JSONArray()
+        for (s in state.surfaceObs) {
+            surfArr.put(JSONObject().apply {
+                put("id", s.id)
+                put("city", s.city)
+                put("state", s.state)
+                put("priority", s.priority)
+                put("lat", s.lat)
+                put("lon", s.lon)
+                put("temp_f", s.tempF)
+                put("dewpoint_f", s.dewpointF ?: JSONObject.NULL)
+                put("wind_mph", s.windMph ?: JSONObject.NULL)
+                put("gust_mph", s.gustMph ?: JSONObject.NULL)
+                put("wind_dir_compass", s.windDirCompass)
+                put("wx", s.wx)
+                put("is_wintry", s.isWintry)
+                put("is_thunder", s.isThunder)
+            })
+        }
+        root.put("surface_obs", surfArr)
 
         return root.toString()
     }
