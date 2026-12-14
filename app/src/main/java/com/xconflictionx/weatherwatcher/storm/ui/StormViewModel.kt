@@ -32,7 +32,7 @@ data class StormUiState(
     val radarProduct: RadarProduct = RadarProduct.CONUS_LOOP,
     val radarSite: String = "KSGF",
     val radarOpacity: Float = 0.78f,
-    val basemap: BasemapStyle = BasemapStyle.ESRI_DARK,
+    val basemap: BasemapStyle = BasemapStyle.ESRI_SAT,
     val overlays: OverlayVisibility = OverlayVisibility(),
     val frameIdx: Int = 10,
     val playing: Boolean = false,
@@ -85,7 +85,7 @@ class StormViewModel(application: Application) : AndroidViewModel(application) {
         val savedProductCode = radarPrefs.getString("radar_product", null)
         val product = RadarProduct.entries.firstOrNull { it.code == savedProductCode } ?: RadarProduct.CONUS_LOOP
         val savedBasemapCode = radarPrefs.getString("basemap", null)
-        val basemap = BasemapStyle.entries.firstOrNull { it.code == savedBasemapCode } ?: BasemapStyle.ESRI_DARK
+        val basemap = BasemapStyle.entries.firstOrNull { it.code == savedBasemapCode } ?: BasemapStyle.ESRI_SAT
         val savedSite = radarPrefs.getString("radar_site", null)?.ifBlank { null } ?: "KSGF"
         val savedOpacity = radarPrefs.getFloat("radar_opacity", 0.78f).coerceIn(0.2f, 1.0f)
         val overlays = OverlayVisibility(

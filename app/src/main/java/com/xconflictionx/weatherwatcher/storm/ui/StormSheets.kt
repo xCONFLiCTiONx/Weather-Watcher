@@ -240,35 +240,30 @@ fun LayersSheetContent(
             }
 
             SectionHeader("Map Style")
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                BasemapStyle.entries.chunked(2).forEach { rowStyles ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                BasemapStyle.entries.forEach { style ->
+                    val selected = ui.basemap == style
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (selected) OrangeContainer else RaisedSurface)
+                            .border(1.dp, if (selected) OrangeAccent else BorderColor, RoundedCornerShape(11.dp))
+                            .clickable { vm.setBasemap(style) }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        rowStyles.forEach { style ->
-                            val selected = ui.basemap == style
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (selected) OrangeContainer else RaisedSurface)
-                                    .border(1.dp, if (selected) OrangeAccent else BorderColor, RoundedCornerShape(11.dp))
-                                    .clickable { vm.setBasemap(style) }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = style.label,
-                                    color = if (selected) OrangeBright else TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        if (rowStyles.size == 1) Spacer(Modifier.weight(1f))
+                        Text(
+                            text = style.label,
+                            color = if (selected) OrangeBright else TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -623,9 +623,8 @@ enum class RadarProduct(val code: String, val label: String, val isSingleSite: B
 }
 
 enum class BasemapStyle(val code: String, val label: String) {
-    ESRI_DARK("esri_dark", "Dark + Roads"),
-    OSM_DARK("osm_dark", "Dark Streets"),
     ESRI_SAT("esri_sat", "Satellite"),
+    OSM_DARK("osm_dark", "Dark Streets"),
     OSM_LIGHT("osm_light", "Light Map")
 }
 

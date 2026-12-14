@@ -101,7 +101,7 @@
       ];
 
       const STATE = {
-        basemap: 'esri_dark',
+        basemap: 'esri_sat',
         radarProduct: 'conus_loop',
         radarSite: 'KSGF',
         radarOpacity: 0.78,
@@ -181,21 +181,18 @@
       }
 
       function setBasemap(style) {
-        STATE.basemap = style;
+        const normalized = (style === 'osm_dark' || style === 'osm_light' || style === 'esri_sat') ? style : 'esri_sat';
+        STATE.basemap = normalized;
         layers.basemapBase.clearLayers();
         layers.basemapLabels.clearLayers();
-        if (style === 'esri_dark') {
-          // Fast multi-shard Carto Dark Matter (mobile bandwidth optimized)
-          L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 18 }).addTo(layers.basemapBase);
-          L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', pane: 'labelsOverlay', opacity: 0.92, maxZoom: 18 }).addTo(layers.basemapLabels);
-        } else if (style === 'osm_dark') {
+        if (normalized === 'osm_dark') {
           L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, className: 'osm-dark-tiles' }).addTo(layers.basemapBase);
-        } else if (style === 'esri_sat') {
+        } else if (normalized === 'osm_light') {
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(layers.basemapBase);
+        } else {
           L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 }).addTo(layers.basemapBase);
           L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.65, maxZoom: 18 }).addTo(layers.basemapLabels);
           L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'labelsOverlay', opacity: 0.92, maxZoom: 18 }).addTo(layers.basemapLabels);
-        } else {
-          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(layers.basemapBase);
         }
       }
 
@@ -649,7 +646,7 @@
         }
       };
 
-      setBasemap('esri_dark');
+      setBasemap('esri_sat');
       rebuildRadar();
       if (window.AndroidBridge) window.AndroidBridge.onMapReady();
     })();
