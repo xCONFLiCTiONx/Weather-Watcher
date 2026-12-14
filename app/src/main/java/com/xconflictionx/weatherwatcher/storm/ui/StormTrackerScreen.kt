@@ -129,7 +129,6 @@ fun StormTrackerScreen(
         val tier = assessment?.tier ?: 0
         val threatCount = (assessment?.activeThreats?.size ?: 0) + (assessment?.insideWarningCount ?: 0)
         val insightTrigCount = insight?.qualifyingTriggers?.size ?: 0
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
         Box(modifier = Modifier.fillMaxSize().background(AppBg)) {
             // 1) Full-Bleed Live Interactive Radar Map
@@ -508,30 +507,33 @@ fun StormTrackerScreen(
 
             // 6) Modal Bottom Sheets
             if (ui.activeSheet != ActiveSheet.NONE) {
-                ModalBottomSheet(
-                    onDismissRequest = { vm.closeSheets() },
-                    sheetState = sheetState,
-                    containerColor = DrawerBg,
-                    dragHandle = { BottomSheetDefaults.DragHandle(color = BorderColor) }
-                ) {
-                    when (ui.activeSheet) {
-                        ActiveSheet.LAYERS -> LayersSheetContent(state, ui, vm, onClose = { vm.closeSheets() })
-                        ActiveSheet.INFO -> InfoSheetContent(
-                            state = state,
-                            ui = ui,
-                            gps = gps,
-                            vm = vm,
-                            onRequestGps = ::requestGps,
-                            onRequestBackgroundGps = ::requestBackgroundGps,
-                            onClose = { vm.closeSheets() }
-                        )
-                        ActiveSheet.INSIGHTS -> InsightsSheetContent(
-                            state = state,
-                            ui = ui,
-                            vm = vm,
-                            onClose = { vm.closeSheets() }
-                        )
-                        ActiveSheet.NONE -> Unit
+                key(ui.activeSheet) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    ModalBottomSheet(
+                        onDismissRequest = { vm.closeSheets() },
+                        sheetState = sheetState,
+                        containerColor = DrawerBg,
+                        dragHandle = { BottomSheetDefaults.DragHandle(color = BorderColor) }
+                    ) {
+                        when (ui.activeSheet) {
+                            ActiveSheet.LAYERS -> LayersSheetContent(state, ui, vm, onClose = { vm.closeSheets() })
+                            ActiveSheet.INFO -> InfoSheetContent(
+                                state = state,
+                                ui = ui,
+                                gps = gps,
+                                vm = vm,
+                                onRequestGps = ::requestGps,
+                                onRequestBackgroundGps = ::requestBackgroundGps,
+                                onClose = { vm.closeSheets() }
+                            )
+                            ActiveSheet.INSIGHTS -> InsightsSheetContent(
+                                state = state,
+                                ui = ui,
+                                vm = vm,
+                                onClose = { vm.closeSheets() }
+                            )
+                            ActiveSheet.NONE -> Unit
+                        }
                     }
                 }
             }

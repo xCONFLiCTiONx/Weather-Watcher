@@ -23,12 +23,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xconflictionx.weatherwatcher.storm.data.*
@@ -38,6 +43,23 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+
+/**
+ * Prevents residual upward scroll/fling velocity (available.y < 0) at the bottom of
+ * scrollable sheet content from leaking into Material 3 ModalBottomSheet's onPostFling,
+ * which otherwise launches an underdamped spring settle animation and makes the sheet wobble.
+ * Downward swipes at the top (available.y > 0) pass through untouched for swipe-to-dismiss.
+ */
+private val BlockUpwardSheetBounceConnection = object : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource
+    ): Offset = if (available.y < 0f) Offset(0f, available.y) else Offset.Zero
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (available.y < 0f) Velocity(0f, available.y) else Velocity.Zero
+}
 
 @Composable
 fun SectionHeader(text: String, trailing: String? = null) {
@@ -117,6 +139,7 @@ fun LayersSheetContent(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .nestedScroll(BlockUpwardSheetBounceConnection)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp)
         ) {
@@ -402,6 +425,7 @@ fun InfoSheetContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .nestedScroll(BlockUpwardSheetBounceConnection)
                 .padding(horizontal = 16.dp)
         ) {
             when (ui.activeTab) {
@@ -1357,280 +1381,306 @@ fun InsightsSheetContent(
 
         HorizontalDivider(color = BorderColor)
 
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxWidth()
+                .nestedScroll(BlockUpwardSheetBounceConnection)
         ) {
-            if (ins == null) {
-                BentoCard(accentBorder = OrangeAccent, background = OrangeContainer) {
-                    Text("Add a monitored location to enable local Meteorologist Insights.", color = TextPrimary, fontSize = 13.sp)
-                }
-            } else {
-                // 1) Verdict Hero Card
-                val pColor = tierColor(ins.postureLevel)
-                val pBg = tierContainer(ins.postureLevel)
-                BentoCard(accentBorder = pColor, background = pBg) {
-                    Text(
-                        text = (if (state.drillActive != null) "[DRILL] " else "") + ins.posture,
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    val subText = when {
-                        ins.qualifyingTriggers.isNotEmpty() ->
-                            "${ins.qualifyingTriggers.size} qualifying severe trigger(s) active — phone/watch alerts dispatched once per episode."
-                        ins.closeWatchMode ->
-                            "Close-watch mode active (silent — no alert dispatched). Monitoring winter advisories, upstream SW temperatures, and developing radar cells (44+ dBZ / Meso 2+) in your corridor."
-                        else ->
-                            "No tornado, severe thunderstorm, severe hail (≥1\"), or severe outlook (SLGT+) affecting your pin. ${ins.filteredCount} passing/weak/1-scan cells quietly filtered."
-                    }
-                    Text(subText, color = TextPrimary.copy(alpha = 0.9f), fontSize = 12.sp, lineHeight = 17.sp)
-                    Spacer(Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("Tornado", "60+ mph Wind", "Hail ≥1.00\"", "Outlook SLGT+ / Watch").forEach { tag ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0x44000000))
-                                    .border(1.dp, BorderColor, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            ) {
-                                Text(tag, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (ins == null) {
+                    item {
+                        BentoCard(accentBorder = OrangeAccent, background = OrangeContainer) {
+                            Text("Add a monitored location to enable local Meteorologist Insights.", color = TextPrimary, fontSize = 13.sp)
                         }
-                    }
-                }
-
-                // 2) Active Qualifying Alert Triggers
-                SectionHeader("Active Qualifying Triggers", "${ins.qualifyingTriggers.size}")
-                if (ins.qualifyingTriggers.isEmpty()) {
-                    BentoCard {
-                        Text(
-                            "All quiet — no qualifying warning or severe outlook triggers active in your area.",
-                            color = TextMuted, fontSize = 12.5.sp
-                        )
                     }
                 } else {
-                    ins.qualifyingTriggers.forEach { t ->
-                        val tCol = when (t.kind) {
-                            "tornado" -> DangerRed
-                            "hail" -> InfoBlue
-                            else -> OrangeAccent
-                        }
-                        val tBg = if (t.kind == "tornado") Color(0xFF261417) else RaisedSurface
-                        BentoCard(accentBorder = tCol, background = tBg) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(t.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                Text("${t.kind.uppercase()} · T${t.tier}", color = OrangeBright, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            }
-                            Text(t.summary, color = TextMuted, fontSize = 12.sp)
-                            Text(t.action, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-
-                // 3) Environment & SPC Outlook (2x3 mobile grid)
-                val env = ins.environment
-                val wx = env.currentWx
-                SectionHeader("Area Environment & SPC Outlook", wx?.stationId ?: "—")
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        EnvCell(Modifier.weight(1f), "SPC Outlook", env.spcCategorical)
-                        EnvCell(
-                            Modifier.weight(1f),
-                            "Tornado Risk",
-                            env.spcTornado + if (env.spcSigTornado) " SIG" else "",
-                            valueColor = if (env.spcSigTornado) ExtremeMagenta else TextPrimary
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        EnvCell(Modifier.weight(1f), "Hail / Wind", "${env.spcHail} / ${env.spcWind}")
-                        EnvCell(
-                            Modifier.weight(1f),
-                            "Temp / Dew",
-                            "${wx?.tempF?.roundToInt()?.toString() ?: "—"}° / ${wx?.dewpointF?.roundToInt()?.toString() ?: "—"}°"
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        val gustStr = wx?.gustMph?.let { "/${it.roundToInt()}" } ?: ""
-                        EnvCell(Modifier.weight(1f), "Wind", "${wx?.windMph?.roundToInt() ?: 0}$gustStr ${wx?.windDirCompass ?: ""}")
-                        EnvCell(Modifier.weight(1f), "Pressure", wx?.pressureInhg?.let { "$it inHg" } ?: "—")
-                    }
-                }
-
-                val watchesAndMcds = env.activeWatches + env.activeMcds
-                if (watchesAndMcds.isNotEmpty()) {
-                    BentoCard(accentBorder = OrangeAccent) {
-                        Text("ACTIVE WATCHES & MESOSCALE DISCUSSIONS", color = OrangeAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                        watchesAndMcds.forEach { item ->
-                            Text("• $item", color = OrangeBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-
-                // 4) Winter Advisories & SW Thermal Contrast (Silent Close-Watch)
-                SectionHeader(
-                    "Winter & SW Thermal Close-Watch",
-                    if (ins.closeWatchMode) "ACTIVE (NO ALERT)" else "Normal"
-                )
-                val tc = ins.thermalContrast
-                BentoCard(
-                    accentBorder = if (ins.closeWatchMode) InfoBlue else BorderColor,
-                    background = if (ins.closeWatchMode) InfoContainer.copy(alpha = 0.45f) else CardSurface
-                ) {
-                    if (ins.watchedWinterAlerts.isEmpty() && !tc.baroclinicWatch) {
-                        Text(tc.summary, color = TextMuted, fontSize = 12.sp)
-                    } else {
-                        ins.watchedWinterAlerts.forEach { w ->
-                            val locTag = if (w.inArea) "IN YOUR AREA" else "${w.distanceMi} mi away"
+                    // 1) Verdict Hero Card
+                    item {
+                        val pColor = tierColor(ins.postureLevel)
+                        val pBg = tierContainer(ins.postureLevel)
+                        BentoCard(accentBorder = pColor, background = pBg) {
                             Text(
-                                "❄ ${w.event} — $locTag",
-                                color = Color(0xFF7DD3FC),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
+                                text = (if (state.drillActive != null) "[DRILL] " else "") + ins.posture,
+                                color = TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold
                             )
-                            if (w.areaDesc.isNotBlank()) {
-                                Text(w.areaDesc, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val subText = when {
+                                ins.qualifyingTriggers.isNotEmpty() ->
+                                    "${ins.qualifyingTriggers.size} qualifying severe trigger(s) active — phone/watch alerts dispatched once per episode."
+                                ins.closeWatchMode ->
+                                    "Close-watch mode active (silent — no alert dispatched). Monitoring winter advisories, upstream SW temperatures, and developing radar cells (44+ dBZ / Meso 2+) in your corridor."
+                                else ->
+                                    "No tornado, severe thunderstorm, severe hail (≥1\"), or severe outlook (SLGT+) affecting your pin. ${ins.filteredCount} passing/weak/1-scan cells quietly filtered."
                             }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            (if (tc.baroclinicWatch) "🌡 " else "") + tc.summary,
-                            color = if (tc.baroclinicWatch) OrangeBright else TextMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-
-                // 5) Tracked Local Storms (Mobile Checklist Cards — tap to zoom)
-                val storms = ins.watchedLocalStorms
-                SectionHeader("Tracked Storms In Your Corridor", "${storms.size} watched · ${ins.filteredCount} filtered")
-                if (storms.isEmpty()) {
-                    BentoCard {
-                        Text("No significant storm cells inside your local watch corridor right now.", color = TextMuted, fontSize = 12.5.sp)
-                    }
-                } else {
-                    storms.forEach { s ->
-                        val (vBg, vBorder, vTxt) = when {
-                            s.verdict.startsWith("ALERT") -> Triple(DangerContainer, DangerRed, Color(0xFFFCA5A5))
-                            s.verdict.startsWith("VERIFYING") -> Triple(OrangeContainer, OrangeAccent, OrangeBright)
-                            s.verdict.startsWith("CLOSE WATCH") || s.verdict.startsWith("WATCHING") -> Triple(InfoContainer, InfoBlue, Color(0xFF7DD3FC))
-                            else -> Triple(RaisedSurface, BorderColor, TextMuted)
-                        }
-                        BentoCard(
-                            modifier = Modifier.clickable { vm.zoomTo(s.lat, s.lon) },
-                            accentBorder = vBorder
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(subText, color = TextPrimary.copy(alpha = 0.9f), fontSize = 12.sp, lineHeight = 17.sp)
+                            Spacer(Modifier.height(4.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    s.cellKey,
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(vBg)
-                                        .border(1.dp, vBorder, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(s.verdict, color = vTxt, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                listOf("Tornado", "60+ mph Wind", "Hail ≥1.00\"", "Outlook SLGT+ / Watch").forEach { tag ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0x44000000))
+                                            .border(1.dp, BorderColor, RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(tag, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
-                            val etaStr = if (s.etaMin != null && s.approaching) " · ETA ~${s.etaMin.roundToInt()}m" else ""
-                            Text(
-                                "${s.distanceMi} mi ${s.bearing} → ${s.toCompass} @ ${s.speedMph.roundToInt()} mph · CPA ${s.cpaMi} mi ${s.passingSide}$etaStr",
-                                color = TextPrimary,
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                "${s.maxDbz.roundToInt()} dBZ · VIL ${s.vil.roundToInt()} · ${s.topKft.roundToInt()} kft · Hail ${s.hailIn}\" (${s.posh}%) · Meso ${s.meso}/${s.tvs} · ${s.scans} scan(s) (${s.trend})",
-                                color = TextMuted,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            if (s.detail.isNotBlank()) {
-                                Text(s.detail, color = TextSubtle, fontSize = 11.5.sp)
+                        }
+                    }
+
+                    // 2) Active Qualifying Alert Triggers
+                    item { SectionHeader("Active Qualifying Triggers", "${ins.qualifyingTriggers.size}") }
+                    if (ins.qualifyingTriggers.isEmpty()) {
+                        item {
+                            BentoCard {
+                                Text(
+                                    "All quiet — no qualifying warning or severe outlook triggers active in your area.",
+                                    color = TextMuted, fontSize = 12.5.sp
+                                )
+                            }
+                        }
+                    } else {
+                        items(ins.qualifyingTriggers, key = { it.episodeKey }) { t ->
+                            val tCol = when (t.kind) {
+                                "tornado" -> DangerRed
+                                "hail" -> InfoBlue
+                                else -> OrangeAccent
+                            }
+                            val tBg = if (t.kind == "tornado") Color(0xFF261417) else RaisedSurface
+                            BentoCard(accentBorder = tCol, background = tBg) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(t.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Text("${t.kind.uppercase()} · T${t.tier}", color = OrangeBright, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                }
+                                Text(t.summary, color = TextMuted, fontSize = 12.sp)
+                                Text(t.action, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+
+                    // 3) Environment & SPC Outlook (2x3 mobile grid)
+                    item {
+                        val env = ins.environment
+                        val wx = env.currentWx
+                        SectionHeader("Area Environment & SPC Outlook", wx?.stationId ?: "—")
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                EnvCell(Modifier.weight(1f), "SPC Outlook", env.spcCategorical)
+                                EnvCell(
+                                    Modifier.weight(1f),
+                                    "Tornado Risk",
+                                    env.spcTornado + if (env.spcSigTornado) " SIG" else "",
+                                    valueColor = if (env.spcSigTornado) ExtremeMagenta else TextPrimary
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                EnvCell(Modifier.weight(1f), "Hail / Wind", "${env.spcHail} / ${env.spcWind}")
+                                EnvCell(
+                                    Modifier.weight(1f),
+                                    "Temp / Dew",
+                                    "${wx?.tempF?.roundToInt()?.toString() ?: "—"}° / ${wx?.dewpointF?.roundToInt()?.toString() ?: "—"}°"
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                val gustStr = wx?.gustMph?.let { "/${it.roundToInt()}" } ?: ""
+                                EnvCell(Modifier.weight(1f), "Wind", "${wx?.windMph?.roundToInt() ?: 0}$gustStr ${wx?.windDirCompass ?: ""}")
+                                EnvCell(Modifier.weight(1f), "Pressure", wx?.pressureInhg?.let { "$it inHg" } ?: "—")
+                            }
+                        }
+                    }
+
+                    val watchesAndMcds = ins.environment.activeWatches + ins.environment.activeMcds
+                    if (watchesAndMcds.isNotEmpty()) {
+                        item {
+                            BentoCard(accentBorder = OrangeAccent) {
+                                Text("ACTIVE WATCHES & MESOSCALE DISCUSSIONS", color = OrangeAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                watchesAndMcds.forEach { item ->
+                                    Text("• $item", color = OrangeBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    // 4) Winter Advisories & SW Thermal Contrast (Silent Close-Watch)
+                    item {
+                        SectionHeader(
+                            "Winter & SW Thermal Close-Watch",
+                            if (ins.closeWatchMode) "ACTIVE (NO ALERT)" else "Normal"
+                        )
+                        val tc = ins.thermalContrast
+                        BentoCard(
+                            accentBorder = if (ins.closeWatchMode) InfoBlue else BorderColor,
+                            background = if (ins.closeWatchMode) InfoContainer.copy(alpha = 0.45f) else CardSurface
+                        ) {
+                            if (ins.watchedWinterAlerts.isEmpty() && !tc.baroclinicWatch) {
+                                Text(tc.summary, color = TextMuted, fontSize = 12.sp)
+                            } else {
+                                ins.watchedWinterAlerts.forEach { w ->
+                                    val locTag = if (w.inArea) "IN YOUR AREA" else "${w.distanceMi} mi away"
+                                    Text(
+                                        "❄ ${w.event} — $locTag",
+                                        color = Color(0xFF7DD3FC),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (w.areaDesc.isNotBlank()) {
+                                        Text(w.areaDesc, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    (if (tc.baroclinicWatch) "🌡 " else "") + tc.summary,
+                                    color = if (tc.baroclinicWatch) OrangeBright else TextMuted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // 5) Tracked Local Storms (Mobile Checklist Cards — tap to zoom)
+                    val storms = ins.watchedLocalStorms
+                    item { SectionHeader("Tracked Storms In Your Corridor", "${storms.size} watched · ${ins.filteredCount} filtered") }
+                    if (storms.isEmpty()) {
+                        item {
+                            BentoCard {
+                                Text("No significant storm cells inside your local watch corridor right now.", color = TextMuted, fontSize = 12.5.sp)
+                            }
+                        }
+                    } else {
+                        items(storms, key = { it.cellKey }) { s ->
+                            val (vBg, vBorder, vTxt) = when {
+                                s.verdict.startsWith("ALERT") -> Triple(DangerContainer, DangerRed, Color(0xFFFCA5A5))
+                                s.verdict.startsWith("VERIFYING") -> Triple(OrangeContainer, OrangeAccent, OrangeBright)
+                                s.verdict.startsWith("CLOSE WATCH") || s.verdict.startsWith("WATCHING") -> Triple(InfoContainer, InfoBlue, Color(0xFF7DD3FC))
+                                else -> Triple(RaisedSurface, BorderColor, TextMuted)
+                            }
+                            BentoCard(
+                                modifier = Modifier.clickable { vm.zoomTo(s.lat, s.lon) },
+                                accentBorder = vBorder
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        s.cellKey,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(vBg)
+                                            .border(1.dp, vBorder, RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(s.verdict, color = vTxt, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                                val etaStr = if (s.etaMin != null && s.approaching) " · ETA ~${s.etaMin.roundToInt()}m" else ""
+                                Text(
+                                    "${s.distanceMi} mi ${s.bearing} → ${s.toCompass} @ ${s.speedMph.roundToInt()} mph · CPA ${s.cpaMi} mi ${s.passingSide}$etaStr",
+                                    color = TextPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    "${s.maxDbz.roundToInt()} dBZ · VIL ${s.vil.roundToInt()} · ${s.topKft.roundToInt()} kft · Hail ${s.hailIn}\" (${s.posh}%) · Meso ${s.meso}/${s.tvs} · ${s.scans} scan(s) (${s.trend})",
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                if (s.detail.isNotBlank()) {
+                                    Text(s.detail, color = TextSubtle, fontSize = 11.5.sp)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // 6) Quick Drill & Alert Dispatch Log
-            SectionHeader("Quick Drill & Test")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = { vm.triggerDrill("ef1_laundromat") },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("EF1", fontSize = 11.sp, color = OrangeBright) }
-                OutlinedButton(
-                    onClick = { vm.triggerDrill("ef5_emergency") },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("EF5", fontSize = 11.sp, color = ExtremeMagenta) }
-                OutlinedButton(
-                    onClick = { vm.triggerDrill("passing_south") },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("Pass S", fontSize = 11.sp, color = InfoBlue) }
-                OutlinedButton(
-                    onClick = { vm.triggerDrill("clear") },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("Live", fontSize = 11.sp, color = SuccessGreen) }
-            }
-            Button(
-                onClick = { vm.sendTestNotification() },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = OrangeAccent, contentColor = AppBg)
-            ) {
-                Text("Test Phone / Watch Alert", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-            }
-
-            SectionHeader("Alert Dispatch Log", "${state.alertHistory.size}")
-            if (state.alertHistory.isEmpty()) {
-                BentoCard {
-                    Text("No severe alerts dispatched yet.", color = TextMuted, fontSize = 12.sp)
-                }
-            } else {
-                state.alertHistory.take(15).forEach { entry ->
-                    BentoCard(
-                        accentBorder = if (entry.tier >= 3) DangerRed else OrangeAccent,
-                        background = if (entry.tier >= 3) Color(0xFF261417) else CardSurface
+                // 6) Quick Drill & Alert Dispatch Log
+                item {
+                    SectionHeader("Quick Drill & Test")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { vm.triggerDrill("ef1_laundromat") },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) { Text("EF1", fontSize = 11.sp, color = OrangeBright) }
+                        OutlinedButton(
+                            onClick = { vm.triggerDrill("ef5_emergency") },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) { Text("EF5", fontSize = 11.sp, color = ExtremeMagenta) }
+                        OutlinedButton(
+                            onClick = { vm.triggerDrill("passing_south") },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) { Text("Pass S", fontSize = 11.sp, color = InfoBlue) }
+                        OutlinedButton(
+                            onClick = { vm.triggerDrill("clear") },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) { Text("Live", fontSize = 11.sp, color = SuccessGreen) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = { vm.sendTestNotification() },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = OrangeAccent, contentColor = AppBg)
                     ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(entry.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            Text("${formatTimeIso(entry.createdAt)} · ${entry.source}", color = TextMuted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
-                        }
-                        Text(entry.body, color = TextMuted, fontSize = 11.5.sp)
+                        Text("Test Phone / Watch Alert", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-            }
 
-            val okFeeds = state.health.feeds.values.count { it.ok }
-            val totalFeeds = state.health.feeds.size
-            Text(
-                "Feeds: $okFeeds/$totalFeeds healthy · ${state.health.activeAlerts} NWS alerts · ${state.health.trackedCells} cells · Updated ${formatTimeIso(state.updatedAtIso)}",
-                color = TextSubtle,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 18.dp)
-            )
+                item { SectionHeader("Alert Dispatch Log", "${state.alertHistory.size}") }
+                if (state.alertHistory.isEmpty()) {
+                    item {
+                        BentoCard {
+                            Text("No severe alerts dispatched yet.", color = TextMuted, fontSize = 12.sp)
+                        }
+                    }
+                } else {
+                    items(state.alertHistory.take(15), key = { it.id }) { entry ->
+                        BentoCard(
+                            accentBorder = if (entry.tier >= 3) DangerRed else OrangeAccent,
+                            background = if (entry.tier >= 3) Color(0xFF261417) else CardSurface
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(entry.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text("${formatTimeIso(entry.createdAt)} · ${entry.source}", color = TextMuted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                            }
+                            Text(entry.body, color = TextMuted, fontSize = 11.5.sp)
+                        }
+                    }
+                }
+
+                item {
+                    val okFeeds = state.health.feeds.values.count { it.ok }
+                    val totalFeeds = state.health.feeds.size
+                    Text(
+                        "Feeds: $okFeeds/$totalFeeds healthy · ${state.health.activeAlerts} NWS alerts · ${state.health.trackedCells} cells · Updated ${formatTimeIso(state.updatedAtIso)}",
+                        color = TextSubtle,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 18.dp)
+                    )
+                }
+            }
         }
     }
 }
