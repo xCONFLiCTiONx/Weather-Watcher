@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 
 /**
  * Direct standalone collectors for NOAA/NWS, IEM NEXRAD Level III, IEM LSR, NOAA SPC, and Nominatim.
- * Zero dependency on xServer — runs directly over cellular or Wi-Fi from the Android device.
+ * Zero dependency on a remote server — runs directly over cellular or Wi-Fi from the Android device.
  */
 object StormCollectors {
 

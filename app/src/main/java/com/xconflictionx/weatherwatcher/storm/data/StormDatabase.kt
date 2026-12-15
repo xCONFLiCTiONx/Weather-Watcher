@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.data
+package com.xconflictionx.weatherwatcher.storm.data
 
 import android.content.ContentValues
 import android.content.Context
@@ -8,7 +8,7 @@ import org.json.JSONArray
 import java.time.Instant
 
 /**
- * Local on-device SQLite database (zero xServer required!) storing:
+ * Local on-device SQLite database (zero server required!) storing:
  * - monitored locations (RV / House / Brick / Underground)
  * - user settings
  * - alert history log (last 200)

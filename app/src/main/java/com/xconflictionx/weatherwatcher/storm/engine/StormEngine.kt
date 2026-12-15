@@ -11,7 +11,7 @@ import java.time.Instant
 /**
  * Main standalone storm-monitoring coordinator running directly on the Android device.
  * Fetches official NOAA/NWS, IEM NEXRAD Level III, IEM LSR, and NOAA SPC feeds over
- * cellular or Wi-Fi with zero xServer dependency.
+ * cellular or Wi-Fi with zero external server dependency.
  */
 class StormEngine(
     val db: StormDatabase,

@@ -459,7 +459,7 @@ private fun StormsTab(
                 Text("Standalone Setup Required", color = OrangeBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Add your RV, house, or current GPS location so Weather Watcher can compute tornado CPA/ETA and shelter guidance directly on your phone — no xServer required.",
+                    "Add your RV, house, or current GPS location so Weather Watcher can compute tornado CPA/ETA and shelter guidance directly on your phone — no server required.",
                     color = TextPrimary, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(10.dp))
