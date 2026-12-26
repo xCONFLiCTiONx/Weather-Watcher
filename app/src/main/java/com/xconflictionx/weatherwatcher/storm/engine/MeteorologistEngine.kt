@@ -209,7 +209,7 @@ object MeteorologistEngine {
                             episodeKey = "nws:${location.id}:${al.id}",
                             title = "TORNADO WARNING ($det) — ${location.name}",
                             summary = "$locSummary.",
-                            action = "Leave RV/mobile home immediately and take shelter in a sturdy interior building."
+                            action = "Take shelter immediately in an interior room on the lowest floor of a sturdy building."
                         )
                     )
                 }
@@ -311,7 +311,7 @@ object MeteorologistEngine {
                                     episodeKey = "cell-tor:${location.id}:$ck",
                                     title = "ROTATING STORM / $sigLbl — ${location.name}",
                                     summary = "Cell $ck (${"%.1f".format(dist)} mi ${cpa.bearingFromTargetCompass}, ${c.maxDbz.roundToInt()} dBZ, VIL ${c.vil.roundToInt()}) tracking toward you (CPA ${"%.1f".format(cpa.cpaMi)} mi, ETA $etaTxt).",
-                                    action = "Confirmed on multiple scans — prepare to leave RV and move to sturdy interior shelter."
+                                    action = "Confirmed on multiple scans — prepare to move to sturdy interior shelter."
                                 )
                             )
                         }
@@ -326,7 +326,7 @@ object MeteorologistEngine {
                                     episodeKey = "cell-hail:${location.id}:$ck",
                                     title = "SEVERE HAIL (${c.hailIn}\") APPROACHING — ${location.name}",
                                     summary = "Cell $ck (${"%.1f".format(dist)} mi ${cpa.bearingFromTargetCompass}, ${c.posh}% POSH, ${c.maxDbz.roundToInt()} dBZ) tracking toward you (ETA $etaTxt).",
-                                    action = "Move inside sturdy shelter and protect vehicles/RV skylights before hail core arrives."
+                                    action = "Move inside sturdy shelter and protect vehicles before hail core arrives."
                                 )
                             )
                         }

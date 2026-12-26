@@ -1,19 +1,19 @@
-﻿package com.xconflictionx.weatherwatcher.storm.ui.theme
+package com.xconflictionx.weatherwatcher.storm.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Dark Gray + Warm Orange Design System
-val AppBg = Color(0xFF121214)
+// Dark Gray + Favorite Blue (#0078D4) Design System
+val AppBg = Color(0xFF181818)
 val DrawerBg = Color(0xFF151518)
 val CardSurface = Color(0xFF1A1A1E)
 val RaisedSurface = Color(0xFF222227)
 val BorderColor = Color(0xFF2C2C33)
-val OrangeAccent = Color(0xFFF38020)
-val OrangeBright = Color(0xFFFAAD3F)
-val OrangeContainer = Color(0xFF2B1B0E)
+val OrangeAccent = Color(0xFF0078D4)
+val OrangeBright = Color(0xFF4DA6FF)
+val OrangeContainer = Color(0xFF0A2440)
 val SuccessGreen = Color(0xFF22C55E)
 val SuccessContainer = Color(0xFF0E2918)
 val DangerRed = Color(0xFFEF4444)

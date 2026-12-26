@@ -227,7 +227,7 @@ fun LayersSheetContent(
             val overlayItems = listOf(
                 Triple("Warnings", ov.warnings) { v: Boolean -> vm.updateOverlays { it.copy(warnings = v) } },
                 Triple("Tornado Tracks", ov.tornadoes) { v: Boolean -> vm.updateOverlays { it.copy(tornadoes = v) } },
-                Triple("Temperatures", ov.temps) { v: Boolean -> vm.updateOverlays { it.copy(temps = v) } },
+                Triple("Location Outlook", ov.temps) { v: Boolean -> vm.updateOverlays { it.copy(temps = v) } },
                 Triple("Winter Advisories", ov.winter) { v: Boolean -> vm.updateOverlays { it.copy(winter = v) } },
                 Triple("Severe Cores", ov.severeCores) { v: Boolean -> vm.updateOverlays { it.copy(severeCores = v) } },
                 Triple("Storm Cells", ov.cells) { v: Boolean -> vm.updateOverlays { it.copy(cells = v) } },
@@ -367,7 +367,7 @@ fun InfoSheetContent(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "${if (loc.shelterType == "rv") "RV · " else ""}${loc.name}",
+                                    loc.name,
                                     color = if (loc.id == selectedLoc?.id) OrangeBright else TextPrimary
                                 )
                             },
@@ -459,7 +459,7 @@ private fun StormsTab(
                 Text("Standalone Setup Required", color = OrangeBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Add your RV, house, or current GPS location so Weather Watcher can compute tornado CPA/ETA and shelter guidance directly on your phone — no server required.",
+                    "Add your home or current GPS location so Weather Watcher can compute tornado CPA/ETA and shelter guidance directly on your phone — no server required.",
                     color = TextPrimary, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(10.dp))
@@ -650,7 +650,7 @@ private fun StormsTab(
         SectionHeader("Drill & Notification Test", state.drillActive ?: "LIVE")
         BentoCard {
             Text(
-                "Test RV shelter tiers, map forecast cones, and phone/watch alarms safely without live storms.",
+                "Test shelter tiers, map forecast cones, and phone/watch alarms safely without live storms.",
                 color = TextMuted, fontSize = 12.sp
             )
             Spacer(Modifier.height(8.dp))
@@ -659,7 +659,7 @@ private fun StormsTab(
                     onClick = { vm.triggerDrill("ef1_laundromat") },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                ) { Text("EF1 RV", fontSize = 11.sp, color = OrangeBright) }
+                ) { Text("EF1", fontSize = 11.sp, color = OrangeBright) }
                 OutlinedButton(
                     onClick = { vm.triggerDrill("ef5_emergency") },
                     modifier = Modifier.weight(1f),
@@ -1088,7 +1088,7 @@ private fun LocationsSettingsTab(
             OutlinedTextField(
                 value = ui.editLocName,
                 onValueChange = { vm.updateEditFields(name = it) },
-                label = { Text("Location Name (e.g. Home RV, Laundromat)") },
+                label = { Text("Location Name (e.g. Home, Work)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1282,7 +1282,7 @@ private fun LocationsSettingsTab(
             Text("Minimum Notification Tier", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1 to "T1 Watch", 2 to "T2 RV", 3 to "T3 Shelter", 4 to "T4 EF3+").forEach { (t, lbl) ->
+                listOf(1 to "T1 Watch", 2 to "T2 Severe", 3 to "T3 Shelter", 4 to "T4 EF3+").forEach { (t, lbl) ->
                     val sel = s.minAlertTier == t
                     FilterChip(
                         selected = sel,

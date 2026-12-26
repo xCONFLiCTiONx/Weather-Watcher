@@ -796,7 +796,7 @@ fun NotificationControlCenter(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(1 to "T1 Watch", 2 to "T2 RV", 3 to "T3 Shelter", 4 to "T4 EF3+").forEach { (tier, label) ->
+                    listOf(1 to "T1 Watch", 2 to "T2 Severe", 3 to "T3 Shelter", 4 to "T4 EF3+").forEach { (tier, label) ->
                         FilterChip(
                             selected = stormMinTier == tier,
                             onClick = { onStormMinTierChange(tier) },

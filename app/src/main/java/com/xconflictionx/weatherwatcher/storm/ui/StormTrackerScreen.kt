@@ -258,7 +258,7 @@ fun StormTrackerScreen(
                     }
                 }
 
-                // Urgent RV / Shelter Card (ONLY visible on Tier 2-4!)
+                // Urgent Shelter Card (ONLY visible on Tier 2-4!)
                 if (assessment != null && tier >= 2) {
                     Column(
                         modifier = Modifier

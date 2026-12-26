@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.engine
+package com.xconflictionx.weatherwatcher.storm.engine
 
 import com.xconflictionx.weatherwatcher.storm.data.*
 import org.json.JSONArray
@@ -63,7 +63,7 @@ object DrillSimulator {
                             senderName = "NWS (SIMULATED DRILL)",
                             sent = nowIso, effective = nowIso, expires = expIso, ends = expIso,
                             description = "[SIMULATED DRILL] Radar indicated tornado moving ENE at 38 mph. Quarter size hail.",
-                            instruction = "Leave mobile homes/RVs for sturdy site-built structure interior.",
+                            instruction = "Move to an interior room on the lowest floor of a sturdy site-built building.",
                             tornadoDetection = "RADAR INDICATED",
                             tornadoDamageThreat = null,
                             tstormDamageThreat = null,

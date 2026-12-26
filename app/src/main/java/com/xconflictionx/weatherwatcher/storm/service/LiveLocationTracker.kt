@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.service
+package com.xconflictionx.weatherwatcher.storm.service
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -35,7 +35,7 @@ data class GpsStatus(
 )
 
 /**
- * Continuous accurate GPS tracker that follows the user's phone / RV in real time.
+ * Continuous accurate GPS tracker that follows the user's phone in real time.
  * Automatically maintains the "live-gps" monitored location, switches nearest NEXRAD radar
  * as you travel, and triggers threat CPA/ETA recomputes whenever you move.
  */
@@ -254,7 +254,7 @@ class LiveLocationTracker(
                 name = existing?.name ?: "My Live GPS",
                 lat = lat,
                 lon = lon,
-                shelterType = existing?.shelterType ?: "rv",
+                shelterType = existing?.shelterType?.takeIf { it != "rv" } ?: "house",
                 primaryRadar = nearest?.id ?: existing?.primaryRadar ?: "KSGF",
                 alertRadiusMi = existing?.alertRadiusMi ?: 60.0,
                 earlyWarningRadiusMi = existing?.earlyWarningRadiusMi ?: 90.0,

@@ -36,15 +36,9 @@ object StormConstants {
     val DEFAULT_NWS_STATES = listOf("AR", "MO", "OK", "TN", "KS", "TX", "LA", "MS", "KY", "IL")
 
     val SHELTER_PROFILES: Map<String, ShelterProfile> = linkedMapOf(
-        "rv" to ShelterProfile(
-            id = "rv",
-            label = "RV / Mobile Home",
-            windThresholdMph = 58,
-            description = "Vulnerable to 60+ mph straight-line winds and any tornado (EF0+). Leave for sturdy building before arrival."
-        ),
         "house" to ShelterProfile(
             id = "house",
-            label = "Standard Site-Built House / Laundromat",
+            label = "Standard Site-Built House",
             windThresholdMph = 75,
             description = "Interior room protects well against EF0-EF1 and most EF2; upgrade to underground or leave path early for EF3-EF5 / PDS / Tornado Emergency."
         ),
@@ -98,7 +92,7 @@ data class MonitoredLocation(
     val name: String,
     val lat: Double,
     val lon: Double,
-    val shelterType: String = "rv",
+    val shelterType: String = "house",
     val primaryRadar: String = "KSGF",
     val alertRadiusMi: Double = 60.0,
     val earlyWarningRadiusMi: Double = 90.0,
@@ -334,7 +328,10 @@ data class SurfaceObservation(
     val wxRaw: String,
     val isWintry: Boolean,
     val isThunder: Boolean,
-    val observedAt: String?
+    val observedAt: String?,
+    val isSnowing: Boolean = false,
+    val snowDepthIn: Double? = null,
+    val snowExpectedIn: Double? = null
 )
 
 data class UpstreamStation(
@@ -868,6 +865,9 @@ object MapJsonSerializer {
                 put("wx", s.wx)
                 put("is_wintry", s.isWintry)
                 put("is_thunder", s.isThunder)
+                put("is_snowing", s.isSnowing)
+                put("snow_depth_in", s.snowDepthIn ?: JSONObject.NULL)
+                put("snow_expected_in", s.snowExpectedIn ?: JSONObject.NULL)
             })
         }
         root.put("surface_obs", surfArr)

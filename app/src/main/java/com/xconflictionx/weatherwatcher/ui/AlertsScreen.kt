@@ -79,7 +79,7 @@ fun AlertsScreen(
                                 badge = {
                                     if (stormThreatTier >= 1) {
                                         Badge(
-                                            containerColor = if (stormThreatTier >= 3) Color(0xFFEF4444) else Color(0xFFF38020)
+                                            containerColor = if (stormThreatTier >= 3) Color(0xFFEF4444) else Color(0xFF0078D4)
                                         )
                                     }
                                 }
@@ -121,11 +121,11 @@ fun AlertsScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .clickable(onClick = onNavigateToStormTracker),
-                        color = if (stormThreatTier >= 3) Color(0xFF331417) else Color(0xFF2B1B0E),
+                        color = if (stormThreatTier >= 3) Color(0xFF331417) else Color(0xFF0A2440),
                         shape = RoundedCornerShape(14.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (stormThreatTier >= 3) Color(0xFFEF4444) else Color(0xFFF38020)
+                            if (stormThreatTier >= 3) Color(0xFFEF4444) else Color(0xFF0078D4)
                         )
                     ) {
                         Row(
@@ -136,7 +136,7 @@ fun AlertsScreen(
                             Icon(
                                 Icons.Default.Radar,
                                 contentDescription = null,
-                                tint = if (stormThreatTier >= 3) Color(0xFFEF4444) else Color(0xFFFAAD3F)
+                                tint = if (stormThreatTier >= 3) Color(0xFFEF4444) else Color(0xFF4DA6FF)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(

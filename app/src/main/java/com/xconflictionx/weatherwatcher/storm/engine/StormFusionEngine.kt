@@ -1,4 +1,4 @@
-﻿package com.xconflictionx.weatherwatcher.storm.engine
+package com.xconflictionx.weatherwatcher.storm.engine
 
 import com.xconflictionx.weatherwatcher.storm.data.*
 import kotlin.math.max
@@ -150,7 +150,7 @@ object StormFusionEngine {
                 label = when {
                     dest -> "DESTRUCTIVE SEVERE STORM (${windMph ?: 80}+ mph Wind)"
                     cons -> "CONSIDERABLE SEVERE STORM (${windMph ?: 70} mph / ${hailIn ?: 1.75}\" Hail)"
-                    else -> "SEVERE STORM CORE (RV-Hazardous Wind/Hail)"
+                    else -> "SEVERE STORM CORE (Damaging Wind/Hail)"
                 },
                 short = when {
                     dest -> "${windMph ?: 80}+ mph Wind"

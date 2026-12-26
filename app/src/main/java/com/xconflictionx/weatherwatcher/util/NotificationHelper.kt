@@ -70,7 +70,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_STORM_WATCH_NAME = "Storm Watch & Advisories (Tier 1)"
 
         const val CHANNEL_STORM_WARNING = "storm_tier_warning"
-        const val CHANNEL_STORM_WARNING_NAME = "Approaching Severe / RV Alerts (Tier 2)"
+        const val CHANNEL_STORM_WARNING_NAME = "Approaching Severe Alerts (Tier 2)"
 
         const val CHANNEL_STORM_EMERGENCY = "storm_tier_emergency"
         const val CHANNEL_STORM_EMERGENCY_NAME = "Take Shelter / Tornado Emergency (Tier 3–4)"
@@ -172,7 +172,7 @@ class NotificationHelper(private val context: Context) {
                 id = CHANNEL_STORM_WARNING,
                 groupId = GROUP_STORM_TRACKER,
                 name = CHANNEL_STORM_WARNING_NAME,
-                description = "Approaching severe thunderstorms, hail, or RV shelter alerts (Tier 2).",
+                description = "Approaching severe thunderstorms, hail, or shelter alerts (Tier 2).",
                 importance = NotificationManager.IMPORTANCE_HIGH
             ),
             NotificationChannelMeta(

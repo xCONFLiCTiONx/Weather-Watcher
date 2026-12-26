@@ -13,15 +13,14 @@ data class TierMeta(
 )
 
 /**
- * Exact 1:1 port of xStormTracker backend/tracking/threat_engine.py:
- * RV-Aware & Anti-False-Alarm Threat Assessment Engine.
+ * Anti-False-Alarm Severe Weather Threat Assessment Engine.
  */
 object ThreatEngine {
 
     val TIER_META: Map<Int, TierMeta> = mapOf(
         0 to TierMeta("ALL CLEAR", "ALL CLEAR", "#22C55E", "#0E2918"),
         1 to TierMeta("MONITOR / HEADS UP", "HEADS UP", "#38BDF8", "#0C4A6E"),
-        2 to TierMeta("LEAVE RV -> STURDY BUILDING", "PREPARE / MOVE", "#F38020", "#2B1B0E"),
+        2 to TierMeta("PREPARE FOR SHELTER", "PREPARE / MOVE", "#0078D4", "#0A2440"),
         3 to TierMeta("TAKE SHELTER NOW", "SHELTER NOW", "#EF4444", "#331417"),
         4 to TierMeta("VIOLENT TORNADO — UPGRADE SHELTER", "EXTREME / EF3-EF5 RISK", "#FF00CC", "#4C0519")
     )
@@ -34,7 +33,6 @@ object ThreatEngine {
         isWindOnly: Boolean,
         winterOnly: Boolean = false
     ): String {
-        val isRv = shelterType == "rv"
         val isUnderground = shelterType == "underground"
 
         if (tier == 0) {
@@ -45,31 +43,19 @@ object ThreatEngine {
                 return "Winter weather / thermal boundary active — closely watching radar, surface temperatures, " +
                     "and upstream SW airmass for any transition to severe storms. No shelter alarm needed right now."
             }
-            return if (isRv) {
-                "Stay weather-aware. Charge phone/power bank, keep keys and shoes ready, and watch the live track. " +
-                    "No need to leave the RV yet unless storms tighten or shift onto your track."
-            } else {
-                "Monitor incoming weather and active watches. No immediate shelter action required."
-            }
+            return "Monitor incoming weather and active watches. No immediate shelter action required."
         }
         if (tier == 2) {
             val etaStr = if (etaMin != null && etaMin > 0) " (~${etaMin.roundToInt()} min ETA)" else ""
-            if (isRv) {
-                return if (isWindOnly) {
-                    "RV WIND/HAIL HAZARD$etaStr: Straight-line winds 60+ mph or large hail can overturn/damage an RV. " +
-                        "Move inside a sturdy site-built building (laundromat / brick structure) before the leading edge arrives."
-                } else {
-                    "LEAVE RV FOR STURDY BUILDING$etaStr: Approaching rotation/EF0-EF1 threat. " +
-                        "A sturdy site-built building interior (like the laundromat/restroom away from windows) is good protection for this level."
-                }
+            return if (isWindOnly) {
+                "SEVERE WIND/HAIL HAZARD$etaStr: Move indoors away from windows and protect vehicles before the leading edge arrives."
+            } else {
+                "Severe storm approaching$etaStr. Move indoors away from windows and monitor for tornado intensification."
             }
-            return "Severe storm approaching$etaStr. Move indoors away from windows and monitor for tornado intensification."
         }
         if (tier == 3) {
             val etaStr = if (etaMin != null && etaMin > 0) " (~${etaMin.roundToInt()} min ETA)" else " — IMMINENT"
             return when {
-                isRv -> "LEAVE RV IMMEDIATELY$etaStr: Do NOT ride this out in an RV. " +
-                    "Get inside a sturdy site-built building (interior hallway/restroom/laundromat away from glass) or dedicated storm shelter NOW."
                 isUnderground -> "MOVE TO UNDERGROUND SHELTER NOW$etaStr. Stay sheltered until the core passes."
                 else -> "TAKE SHELTER NOW$etaStr: Move to the lowest interior room away from windows (bathroom/closet/hallway). Cover head/neck."
             }
@@ -81,7 +67,7 @@ object ThreatEngine {
         }
         if (etaMin != null && etaMin >= 20.0) {
             return "VIOLENT TORNADO POTENTIAL (~${etaMin.roundToInt()} min away — EF3-EF5 / PDS / Emergency signals): " +
-                "Neither an RV NOR a basic above-ground building/laundromat is reliable against a direct violent tornado hit. " +
+                "A standard above-ground building may not be reliable against a direct violent tornado hit. " +
                 "You STILL HAVE TIME: move NOW to an underground storm shelter/basement/FEMA safe room, " +
                 "OR relocate perpendicular out of the projected path cone while roads are clear."
         }
@@ -104,7 +90,7 @@ object ThreatEngine {
     ): LocationAssessment {
         val lat = location.lat
         val lon = location.lon
-        val shelterType = location.shelterType.ifBlank { "rv" }
+        val shelterType = location.shelterType.ifBlank { "house" }
         val alertRadius = location.alertRadiusMi
         val earlyRadius = location.earlyWarningRadiusMi
 
@@ -213,19 +199,19 @@ object ThreatEngine {
                         val wind = al.maxWindMph ?: 60
                         if (!alreadyPassed) {
                             if (wind >= 80 || al.tstormDamageThreat == "DESTRUCTIVE") {
-                                tier = max(tier, if (shelterType == "rv") 3 else 2)
+                                tier = max(tier, 2)
                                 reasons.add("INSIDE DESTRUCTIVE Severe T-Storm Warning ($wind mph gusts)")
                             } else {
-                                tier = max(tier, if (shelterType == "rv") 2 else 1)
-                                reasons.add("INSIDE Severe T-Storm Warning ($wind mph gusts — RV unsafe)")
+                                tier = max(tier, 2)
+                                reasons.add("INSIDE Severe T-Storm Warning ($wind mph gusts)")
                             }
                         } else {
                             tier = max(tier, 1)
                         }
                     }
                     "flash_flood_warning" -> {
-                        tier = max(tier, if (shelterType == "rv") 2 else 1)
-                        reasons.add("INSIDE Flash Flood Warning — avoid low-lying RV park/creek crossings")
+                        tier = max(tier, 2)
+                        reasons.add("INSIDE Flash Flood Warning — avoid low-lying areas and creek crossings")
                     }
                     "tornado_watch", "severe_watch" -> {
                         tier = max(tier, 1)
@@ -368,7 +354,7 @@ object ThreatEngine {
                             "${core.intensity.short}: ${"%.1f".format(dist)} mi ${cpa.bearingFromTargetCompass}, moving ${core.toCompass} at ${core.speedMph} mph -> CPA ${"%.1f".format(cpaMi)} mi (${cpa.passingSide}) in ~${(etaMin ?: 0.0).roundToInt()} min"
                         )
                     } else if (etaMin != null && etaMin <= 75.0) {
-                        coreTier = if (shelterType == "rv") 2 else 1
+                        coreTier = 1
                         verdict = "NEARBY VIOLENT CORE — CPA ${"%.1f".format(cpaMi)} mi ${cpa.passingSide} (~${etaMin.roundToInt()}m)"
                         reasons.add(
                             "Strong tornado core passing close (${"%.1f".format(cpaMi)} mi ${cpa.passingSide}) in ~${etaMin.roundToInt()} min — watch for slight turn"
@@ -397,7 +383,7 @@ object ThreatEngine {
                 }
                 sevRank == 2 -> {
                     if (onDirectTrack && (etaMin == null || etaMin <= 30.0)) {
-                        coreTier = if (shelterType == "rv") 2 else 1
+                        coreTier = 2
                         verdict = "APPROACHING SEVERE CORE (CPA ${"%.1f".format(cpaMi)} mi, ETA ~${(etaMin ?: 0.0).roundToInt()}m)"
                         reasons.add(
                             "Severe storm core (${"%.1f".format(dist)} mi ${cpa.bearingFromTargetCompass}) approaching in ~${(etaMin ?: 0.0).roundToInt()} min"

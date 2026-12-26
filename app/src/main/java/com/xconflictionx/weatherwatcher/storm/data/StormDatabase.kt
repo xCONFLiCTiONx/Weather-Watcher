@@ -9,7 +9,7 @@ import java.time.Instant
 
 /**
  * Local on-device SQLite database (zero server required!) storing:
- * - monitored locations (RV / House / Brick / Underground)
+ * - monitored locations (House / Brick / Underground)
  * - user settings
  * - alert history log (last 200)
  * - 60-minute NEXRAD storm cell track history
@@ -29,7 +29,7 @@ class StormDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 name TEXT NOT NULL,
                 lat REAL NOT NULL,
                 lon REAL NOT NULL,
-                shelter_type TEXT NOT NULL DEFAULT 'rv',
+                shelter_type TEXT NOT NULL DEFAULT 'house',
                 primary_radar TEXT NOT NULL DEFAULT 'KSGF',
                 alert_radius_mi REAL NOT NULL DEFAULT 60.0,
                 early_warning_radius_mi REAL NOT NULL DEFAULT 90.0,
@@ -140,7 +140,7 @@ class StormDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 put("name", loc.name.trim().take(80))
                 put("lat", loc.lat)
                 put("lon", loc.lon)
-                put("shelter_type", loc.shelterType.ifBlank { "rv" })
+                put("shelter_type", loc.shelterType.ifBlank { "house" })
                 put("primary_radar", loc.primaryRadar.uppercase().take(4).ifBlank { "KSGF" })
                 put("alert_radius_mi", loc.alertRadiusMi)
                 put("early_warning_radius_mi", loc.earlyWarningRadiusMi)

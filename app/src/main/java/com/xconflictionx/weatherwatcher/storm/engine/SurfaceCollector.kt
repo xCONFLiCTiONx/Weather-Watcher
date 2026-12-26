@@ -16,6 +16,17 @@ import kotlin.math.roundToInt
 object SurfaceCollector {
 
     private const val METAR_API_URL = "https://aviationweather.gov/api/data/metar"
+    private const val OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+    private const val SNOW_CACHE_TTL_MS = 900_000L // 15 minutes
+
+    private data class SnowInfo(
+        val snowDepthIn: Double,
+        val snowExpectedIn: Double,
+        val snowingModel: Boolean
+    )
+
+    @Volatile private var snowCache: Map<String, SnowInfo> = emptyMap()
+    @Volatile private var snowCacheTsMs: Long = 0L
 
     data class StationMeta(val id: String, val city: String, val state: String, val priority: Int)
 
@@ -222,7 +233,80 @@ object SurfaceCollector {
         }
 
         obs.sortWith(compareBy<SurfaceObservation>({ it.priority }, { it.city }))
-        return obs
+        return enrichSnowOutlook(obs)
+    }
+
+    private fun enrichSnowOutlook(obs: List<SurfaceObservation>): List<SurfaceObservation> {
+        if (obs.isEmpty()) return obs
+        val nowMs = System.currentTimeMillis()
+        if (snowCache.isEmpty() || (nowMs - snowCacheTsMs) >= SNOW_CACHE_TTL_MS) {
+            try {
+                val lats = obs.joinToString(",") { "%.4f".format(java.util.Locale.US, it.lat) }
+                val lons = obs.joinToString(",") { "%.4f".format(java.util.Locale.US, it.lon) }
+                val url = "$OPEN_METEO_URL?latitude=$lats&longitude=$lons&current=snow_depth,snowfall&daily=snowfall_sum&forecast_days=2&timezone=auto"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", StormConstants.USER_AGENT)
+                    .header("Accept", "application/json")
+                    .build()
+                val body = StormCollectors.httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                }
+                if (!body.isNullOrBlank()) {
+                    val items = mutableListOf<JSONObject>()
+                    val trimmed = body.trim()
+                    if (trimmed.startsWith("[")) {
+                        val arr = JSONArray(trimmed)
+                        for (i in 0 until arr.length()) {
+                            arr.optJSONObject(i)?.let { items.add(it) }
+                        }
+                    } else if (trimmed.startsWith("{")) {
+                        items.add(JSONObject(trimmed))
+                    }
+                    if (items.size == obs.size) {
+                        val fresh = HashMap<String, SnowInfo>(obs.size)
+                        for (i in obs.indices) {
+                            val st = obs[i]
+                            val entry = items[i]
+                            val cur = entry.optJSONObject("current")
+                            val daily = entry.optJSONObject("daily")
+                            val depthM = if (cur != null && cur.has("snow_depth") && !cur.isNull("snow_depth")) cur.optDouble("snow_depth", 0.0) else 0.0
+                            val fallCm = if (cur != null && cur.has("snowfall") && !cur.isNull("snowfall")) cur.optDouble("snowfall", 0.0) else 0.0
+                            val dailyArr = daily?.optJSONArray("snowfall_sum")
+                            var expCm = 0.0
+                            if (dailyArr != null) {
+                                for (d in 0 until minOf(2, dailyArr.length())) {
+                                    if (!dailyArr.isNull(d)) expCm += dailyArr.optDouble(d, 0.0)
+                                }
+                            }
+                            fresh[st.id] = SnowInfo(
+                                snowDepthIn = GeoMath.roundTo(depthM * 39.3701, 1),
+                                snowExpectedIn = GeoMath.roundTo(expCm / 2.54, 1),
+                                snowingModel = fallCm > 0.0
+                            )
+                        }
+                        if (fresh.isNotEmpty()) {
+                            snowCache = fresh
+                            snowCacheTsMs = nowMs
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep previous snow cache or graceful nulls
+            }
+        }
+        val cache = snowCache
+        val snowTokens = listOf("SN", "BLSN", "DRSN", "SG")
+        return obs.map { st ->
+            val wxUp = st.wxRaw.uppercase()
+            val metarSnow = snowTokens.any { it in wxUp }
+            val info = cache[st.id]
+            st.copy(
+                isSnowing = metarSnow || (info?.snowingModel == true),
+                snowDepthIn = info?.snowDepthIn,
+                snowExpectedIn = info?.snowExpectedIn
+            )
+        }
     }
 
     /**

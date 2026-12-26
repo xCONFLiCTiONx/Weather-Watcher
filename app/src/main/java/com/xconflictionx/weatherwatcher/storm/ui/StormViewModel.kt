@@ -48,7 +48,7 @@ data class StormUiState(
     val editLocName: String = "",
     val editLocLat: String = "",
     val editLocLon: String = "",
-    val editLocShelter: String = "rv",
+    val editLocShelter: String = "house",
     val editLocRadar: String = "",
     val editLocPrimary: Boolean = true,
     val statusBanner: String? = null
