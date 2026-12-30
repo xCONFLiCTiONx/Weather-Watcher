@@ -1150,17 +1150,24 @@ fun ForecastItem(
     }
 
     val isFreeze = period.isFreezing()
+    val isHot = !isFreeze && (period.temperature ?: Int.MIN_VALUE) >= 95
     val freezeColor = if (isSystemInDarkTheme()) Color(0xFF81D4FA) else Color(0xFF01579B)
+    val hotColor = if (isSystemInDarkTheme()) Color(0xFFFF9800) else Color(0xFFE65100)
+    val accentTint = when {
+        isFreeze -> freezeColor
+        isHot -> hotColor
+        else -> null
+    }
 
     val tileShape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier
             .width(if (isDaily) 120.dp else 100.dp)
-            .height(if (isFreeze) 172.dp else 160.dp)
+            .height(if (isFreeze || isHot) 172.dp else 160.dp)
             .glassSurface(
                 shape = tileShape,
-                tintColor = if (isFreeze) freezeColor else null,
-                borderColor = if (isFreeze) freezeColor.copy(alpha = 0.7f) else null
+                tintColor = accentTint,
+                borderColor = accentTint?.copy(alpha = 0.7f)
             )
             .clickable { onItemClick(period) }
     ) {
@@ -1178,14 +1185,14 @@ fun ForecastItem(
             WeatherIcon(
                 condition = period.shortForecast ?: "",
                 size = 32.dp,
-                tint = if (isFreeze) freezeColor else MaterialTheme.colorScheme.primary,
+                tint = accentTint ?: MaterialTheme.colorScheme.primary,
                 isDay = period.isDaytime ?: true
             )
             Text(
                 text = "${period.temperature}°",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (isFreeze) freezeColor else MaterialTheme.colorScheme.onSurface
+                color = accentTint ?: MaterialTheme.colorScheme.onSurface
             )
             if (isFreeze) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1195,6 +1202,16 @@ fun ForecastItem(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = freezeColor
+                    )
+                }
+            } else if (isHot) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Icon(Icons.Default.Whatshot, contentDescription = "Hot", modifier = Modifier.size(11.dp), tint = hotColor)
+                    Text(
+                        text = "≥95°",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = hotColor
                     )
                 }
             }

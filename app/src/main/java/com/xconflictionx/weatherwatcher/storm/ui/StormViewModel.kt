@@ -137,16 +137,21 @@ class StormViewModel(application: Application) : AndroidViewModel(application) {
             stormState.collect { st ->
                 val locs = st.locations
                 val curSel = _ui.value.selectedLocId
-                if (locs.isNotEmpty() && (curSel == null || locs.none { it.id == curSel })) {
-                    val prim = locs.firstOrNull { it.isPrimary } ?: locs.first()
-                    _ui.update {
-                        it.copy(
-                            selectedLocId = prim.id,
-                            radarSite = if (!hasSavedRadarSite) prim.primaryRadar.ifBlank { it.radarSite } else it.radarSite,
-                            cameraTarget = if (!centeredOnce) CameraTarget(prim.lat, prim.lon, 8) else it.cameraTarget
-                        )
+                val prim = locs.firstOrNull { it.isPrimary } ?: locs.firstOrNull()
+                if (prim != null) {
+                    val lastCam = _ui.value.cameraTarget
+                    val primMoved = lastCam != null &&
+                        (kotlin.math.abs(lastCam.lat - prim.lat) > 0.02 || kotlin.math.abs(lastCam.lon - prim.lon) > 0.02)
+                    if (curSel == null || locs.none { it.id == curSel } || (prim.id == "ww-primary" && (!centeredOnce || primMoved))) {
+                        _ui.update {
+                            it.copy(
+                                selectedLocId = prim.id,
+                                radarSite = prim.primaryRadar.ifBlank { it.radarSite },
+                                cameraTarget = CameraTarget(prim.lat, prim.lon, 8)
+                            )
+                        }
+                        centeredOnce = true
                     }
-                    centeredOnce = true
                 }
             }
         }

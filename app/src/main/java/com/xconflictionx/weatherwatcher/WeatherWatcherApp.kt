@@ -39,6 +39,41 @@ class WeatherWatcherApp : Application() {
     }
 
     /**
+     * Syncs Weather Watcher's active location (manual ZIP/city or GPS) into the
+     * Radar / StormEngine primary location so both screens always stay in sync.
+     */
+    fun syncLocationFromWeatherWatcher(
+        lat: Double,
+        lon: Double,
+        displayName: String,
+        disableFollowGps: Boolean = false
+    ) {
+        try {
+            if (disableFollowGps) {
+                val cur = stormDb.getSettings()
+                if (cur.followGpsEnabled) {
+                    stormEngine.updateSettings(cur.copy(followGpsEnabled = false))
+                }
+            }
+            val nearest = StormCollectors.nearestRadars(lat, lon, 1).firstOrNull()
+            val cleanName = displayName.ifBlank { "My Location" }
+            stormEngine.upsertLocation(
+                MonitoredLocation(
+                    id = "ww-primary",
+                    name = cleanName,
+                    lat = lat,
+                    lon = lon,
+                    shelterType = "house",
+                    primaryRadar = nearest?.id ?: "KSGF",
+                    isPrimary = true,
+                    enabled = true
+                )
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
      * If Storm Tracker has no saved locations yet, seed it with Weather Watcher's
      * currently saved coordinates so radar & threat analysis work right away.
      */

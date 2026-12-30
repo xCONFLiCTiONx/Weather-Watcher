@@ -597,6 +597,19 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             _isRefreshing.value = true
             repository.saveLocation(locationInput)
             _location.value = repository.getDisplayName()
+
+            // Sync manual location directly to the Live Radar so it matches Settings
+            repository.getCoordinates()?.split(",")?.mapNotNull { it.trim().toDoubleOrNull() }?.let { parts ->
+                if (parts.size == 2) {
+                    (getApplication<Application>() as? com.xconflictionx.weatherwatcher.WeatherWatcherApp)
+                        ?.syncLocationFromWeatherWatcher(
+                            lat = parts[0],
+                            lon = parts[1],
+                            displayName = repository.getDisplayName(),
+                            disableFollowGps = true
+                        )
+                }
+            }
             
             startWeatherWork()
             refreshWeather(isManual = false)
