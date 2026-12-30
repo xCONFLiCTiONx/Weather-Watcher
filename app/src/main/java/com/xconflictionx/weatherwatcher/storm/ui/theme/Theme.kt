@@ -5,26 +5,26 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Dark Gray + Favorite Blue (#0078D4) Design System
+// Primary Blue (#0078D4) + Refined Grays (#181818) Design System for Radar & Storm Tracker
 val AppBg = Color(0xFF181818)
-val DrawerBg = Color(0xFF151518)
-val CardSurface = Color(0xFF1A1A1E)
-val RaisedSurface = Color(0xFF222227)
-val BorderColor = Color(0xFF2C2C33)
+val DrawerBg = Color(0xFF1C1C20)
+val CardSurface = Color(0xFF222228)
+val RaisedSurface = Color(0xFF2A2A32)
+val BorderColor = Color(0xFF34343E)
 val OrangeAccent = Color(0xFF0078D4)
 val OrangeBright = Color(0xFF4DA6FF)
-val OrangeContainer = Color(0xFF0A2440)
+val OrangeContainer = Color(0xFF0D2847)
 val SuccessGreen = Color(0xFF22C55E)
 val SuccessContainer = Color(0xFF0E2918)
 val DangerRed = Color(0xFFEF4444)
-val DangerContainer = Color(0xFF331417)
-val ExtremeMagenta = Color(0xFFFF00CC)
-val ExtremeContainer = Color(0xFF4C0519)
+val DangerContainer = Color(0xFF3A161A)
+val ExtremeMagenta = Color(0xFFD946EF)
+val ExtremeContainer = Color(0xFF4A044E)
 val InfoBlue = Color(0xFF38BDF8)
 val InfoContainer = Color(0xFF0C4A6E)
-val TextPrimary = Color(0xFFF4F4F5)
-val TextMuted = Color(0xFFA1A1AA)
-val TextSubtle = Color(0xFF71717A)
+val TextPrimary = Color(0xFFF4F4F6)
+val TextMuted = Color(0xFFA8A8B3)
+val TextSubtle = Color(0xFF7A7A86)
 
 fun tierColor(tier: Int): Color = when {
     tier >= 4 -> ExtremeMagenta
@@ -44,7 +44,7 @@ fun tierContainer(tier: Int): Color = when {
 
 private val StormDarkScheme = darkColorScheme(
     primary = OrangeAccent,
-    onPrimary = AppBg,
+    onPrimary = Color.White,
     primaryContainer = OrangeContainer,
     onPrimaryContainer = OrangeBright,
     secondary = InfoBlue,

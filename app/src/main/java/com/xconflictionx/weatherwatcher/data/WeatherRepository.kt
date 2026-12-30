@@ -541,6 +541,26 @@ class WeatherRepository(private val context: Context) {
         }
     }
 
+    private fun isRegionalSafetyEvent(event: String, description: String? = null): Boolean {
+        val e = event.lowercase()
+        val d = (description ?: "").lowercase()
+        return e.contains("civil") ||
+               e.contains("local area emergency") ||
+               e.contains("danger") ||
+               e.contains("emergency") ||
+               e.contains("shelter in place") ||
+               e.contains("evacuation") ||
+               e.contains("hazardous materials") ||
+               e.contains("law enforcement") ||
+               e.contains("amber") ||
+               e.contains("911") ||
+               e.contains("water") ||
+               e.contains("boil") ||
+               d.contains("boil water") ||
+               d.contains("water advisory") ||
+               d.contains("water main")
+    }
+
     suspend fun fetchAlerts(): List<WeatherEvent>? {
         val coords = getCoordinates() ?: return null
         val selected = getSelectedAlerts()
@@ -551,29 +571,26 @@ class WeatherRepository(private val context: Context) {
             response.features
                 .filter { feature ->
                     val event = feature.properties.event ?: return@filter false
-                    
-                    // 1. Check if it matches user's specific hazard selection
-                    val isSelected = selected.isEmpty() || selected.contains(event)
-                    if (!isSelected) return@filter false
-                    
-                    // 2. Check Regional Safety filter for Non-Weather Emergency Messages (NWEM)
-                    if (!regionalSafetyEnabled) {
-                        val isRegionalSafety = event.contains("Danger", true) ||
-                                              event.contains("Emergency", true) ||
-                                              event.contains("Immediate", true) ||
-                                              event.contains("Amber", true) ||
-                                              event.contains("Civil", true) ||
-                                              event.contains("Evacuation", true) ||
-                                              event.contains("Law Enforcement", true) ||
-                                              event.contains("911", true)
-                        if (isRegionalSafety) return@filter false
+                    val desc = feature.properties.description
+                    val isRegionalSafety = isRegionalSafetyEvent(event, desc)
+
+                    // Regional Safety / Civil / Boil Water / IPAWS messages are controlled by
+                    // the Regional Safety toggle so they are never silently dropped by weather checkboxes.
+                    if (isRegionalSafety) {
+                        return@filter regionalSafetyEnabled
                     }
-                    
-                    true
+
+                    // Standard weather alerts follow the user's selected hazard list.
+                    selected.isEmpty() || selected.contains(event)
                 }
                 .map { feature ->
-                    val eventName = feature.properties.event ?: "Alert"
+                    val rawEventName = feature.properties.event ?: "Alert"
                     val desc = feature.properties.description ?: ""
+                    val eventName = if (desc.contains("boil water", ignoreCase = true) && !rawEventName.contains("boil", ignoreCase = true)) {
+                        "Boil Water Advisory ($rawEventName)"
+                    } else {
+                        rawEventName
+                    }
                     // Use NWS ID if present, otherwise create a STABLE content hash
                     val id = feature.properties.id ?: "nws_${eventName.hashCode()}_${desc.hashCode()}"
                     
@@ -828,39 +845,23 @@ class WeatherRepository(private val context: Context) {
 
         val lat = parts[0]
         val lon = parts[1]
-        // Search radius: +/- 0.4 degrees (~30 miles)
-        val bbox = "${lon - 0.4},${lat - 0.4},${lon + 0.4},${lat + 0.4}"
+        // Search radius: +/- 0.5 degrees (~35 miles)
+        val bbox = "${lon - 0.5},${lat - 0.5},${lon + 0.5},${lat + 0.5}"
         
-        // Fix: Add explicit logging to verify coordinate order (lat vs lon)
         Log.d("WeatherRepository", "ArcGIS Search - Parsed Lat: $lat, Lon: $lon, Bbox: $bbox")
         
-        val state = sharedPrefs.getString("state_name", "") ?: ""
-        val stateQuery = if (state.isNotBlank()) " AND $state" else ""
-        
         try {
-            // Search query locked to user's state and general tags
-            val query = "tags:(\"Emergency Alerts\" OR \"Public Information\" OR \"Road Closures\" OR \"Utilities\") AND type:\"Feature Service\"$stateQuery"
+            // Nationwide municipal & utility feed discovery (boil water, outages, road closures, emergency alerts)
+            val query = "(\"Boil Water\" OR \"Water Advisory\" OR \"Water Outage\" OR \"Emergency Alerts\" OR \"Road Closures\" OR \"Power Outage\" OR \"Public Safety\") AND type:\"Feature Service\""
             
-            // Log query for troubleshooting
             Log.d("WeatherRepository", "ArcGIS Portal Query: $query")
             
             val response = arcgisApiService.searchPortal(query = query, bbox = bbox)
             
-            // Fix: Filter for trusted domains, relevant titles (Arkansas/AR), and Global Noise
             val filteredResults = response.results.filter { item ->
                 val url = item.url ?: ""
                 val title = item.title
-                
-                val isTrusted = isTrustedFeedDomain(url)
-                val isNotGlobalNoise = !isGlobalNoise(title)
-                
-                val isRelevant = if (state.isNotBlank()) {
-                    // Strict word matching for state/abbreviation
-                    val stateRegex = Regex("\\b${Regex.escape(state)}\\b|\\bAR\\b", RegexOption.IGNORE_CASE)
-                    title.contains(stateRegex)
-                } else true
-                
-                isTrusted && isNotGlobalNoise && isRelevant
+                isTrustedFeedDomain(url) && !isGlobalNoise(title)
             }
 
             // Clean up titles
@@ -881,11 +882,11 @@ class WeatherRepository(private val context: Context) {
     private fun isTrustedFeedDomain(url: String): Boolean {
         if (url.isBlank()) return false
         val lowUrl = url.lowercase()
-        // Allow common ArcGIS domains and trusted US govt/state extensions
+        // Allow trusted US government, municipal, and ArcGIS Online feature service domains
         return lowUrl.contains("arcgis.com") || 
                lowUrl.contains(".gov") || 
-               lowUrl.contains(".us") || 
-               lowUrl.contains("state.ar.us")
+               lowUrl.contains(".us") ||
+               lowUrl.contains(".org")
     }
 
     private fun isGlobalNoise(title: String): Boolean {
@@ -924,6 +925,11 @@ class WeatherRepository(private val context: Context) {
         
         // Fix: Add explicit logging to verify coordinate order (lat vs lon)
         Log.d("WeatherRepository", "Infrastructure Fetch - Parsed Lat: $lat, Lon: $lon")
+
+        // Auto-discover local municipal feeds if none cached yet
+        if (getDiscoveredFeeds().isEmpty()) {
+            discoverLocalFeeds()
+        }
 
         suspend fun fetchWithRadius(radius: Double): List<WeatherEvent>? = coroutineScope {
             val bboxJson = "{\"xmin\":${lon - radius},\"ymin\":${lat - radius},\"xmax\":${lon + radius},\"ymax\":${lat + radius},\"spatialReference\":{\"wkid\":4326}}"

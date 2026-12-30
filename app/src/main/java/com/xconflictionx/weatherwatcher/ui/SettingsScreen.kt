@@ -178,9 +178,9 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
-            contentPadding = PaddingValues(vertical = 20.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 12.dp)
         ) {
             // 1. System Permissions
             val showPermissions = !isIgnoringBatteryOptimizations || !foregroundLocationGranted || !backgroundLocationGranted || !notificationPermissionGranted
@@ -356,33 +356,125 @@ fun SettingsScreen(
             val filteredHazards = allHazardTypes
                 .filter { it.contains(searchQuery, ignoreCase = true) }
                 .sorted()
-            
-            items(filteredHazards.chunked(2)) { rowItems ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    rowItems.forEach { hazardId ->
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val isChecked = !selectedAlerts.contains("__NONE__") && (selectedAlerts.isEmpty() || selectedAlerts.contains(hazardId))
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { viewModel.toggleAlert(hazardId) }
-                            )
-                            Text(
-                                text = hazardId, 
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+
+            val groupedHazards = run {
+                val groups = linkedMapOf<String, MutableList<String>>(
+                    "Severe Storms & Tornado" to mutableListOf(),
+                    "Flood & Water" to mutableListOf(),
+                    "Winter & Cold" to mutableListOf(),
+                    "Wind, Heat & Fire" to mutableListOf(),
+                    "Civil & Local Safety" to mutableListOf(),
+                    "Marine & Other" to mutableListOf()
+                )
+                filteredHazards.forEach { h ->
+                    val low = h.lowercase()
+                    when {
+                        low.contains("tornado") || low.contains("thunderstorm") || low.contains("storm") || low.contains("squall") ->
+                            groups["Severe Storms & Tornado"]!!.add(h)
+                        low.contains("flood") || low.contains("tsunami") || low.contains("hydro") || low.contains("water") || low.contains("boil") ->
+                            groups["Flood & Water"]!!.add(h)
+                        low.contains("snow") || low.contains("blizzard") || low.contains("winter") || low.contains("ice") || low.contains("freeze") || low.contains("frost") || low.contains("cold") || low.contains("chill") ->
+                            groups["Winter & Cold"]!!.add(h)
+                        low.contains("wind") || low.contains("heat") || low.contains("fire") || low.contains("red flag") || low.contains("dust") || low.contains("smoke") || low.contains("fog") || low.contains("air quality") ->
+                            groups["Wind, Heat & Fire"]!!.add(h)
+                        low.contains("civil") || low.contains("emergency") || low.contains("amber") || low.contains("evacuation") || low.contains("shelter") || low.contains("law") || low.contains("911") || low.contains("hazard") || low.contains("nuclear") || low.contains("radiological") ->
+                            groups["Civil & Local Safety"]!!.add(h)
+                        else -> groups["Marine & Other"]!!.add(h)
+                    }
+                }
+                groups.filterValues { it.isNotEmpty() }
+            }
+
+            groupedHazards.forEach { (categoryName, hazards) ->
+                item(key = "cat_$categoryName") {
+                    var expanded by remember(searchQuery) { mutableStateOf(searchQuery.isNotBlank()) }
+                    val selectedCount = hazards.count { h ->
+                        !selectedAlerts.contains("__NONE__") && (selectedAlerts.isEmpty() || selectedAlerts.contains(h))
+                    }
+                    OutlinedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.outlinedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { selectedHazardInfo = hazardId }
-                            )
+                                    .fillMaxWidth()
+                                    .clickable { expanded = !expanded }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = categoryName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = "$selectedCount/${hazards.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = if (expanded) "Collapse" else "Expand",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            if (expanded) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    hazards.chunked(2).forEach { rowItems ->
+                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                            rowItems.forEach { hazardId ->
+                                                val isChecked = !selectedAlerts.contains("__NONE__") && (selectedAlerts.isEmpty() || selectedAlerts.contains(hazardId))
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { viewModel.toggleAlert(hazardId) }
+                                                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Checkbox(
+                                                        checked = isChecked,
+                                                        onCheckedChange = { viewModel.toggleAlert(hazardId) },
+                                                        modifier = Modifier.size(34.dp)
+                                                    )
+                                                    Text(
+                                                        text = hazardId,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .clickable { selectedHazardInfo = hazardId }
+                                                    )
+                                                }
+                                            }
+                                            if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
             

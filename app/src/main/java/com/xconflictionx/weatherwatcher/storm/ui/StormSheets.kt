@@ -1403,13 +1403,42 @@ fun InsightsSheetContent(
                     item {
                         val pColor = tierColor(ins.postureLevel)
                         val pBg = tierContainer(ins.postureLevel)
-                        BentoCard(accentBorder = pColor, background = pBg) {
-                            Text(
-                                text = (if (state.drillActive != null) "[DRILL] " else "") + ins.posture,
-                                color = TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                        BentoCard(accentBorder = pColor.copy(alpha = 0.7f), background = pBg) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(pColor.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (ins.qualifyingTriggers.isNotEmpty()) Icons.Rounded.Warning else Icons.Rounded.Shield,
+                                        contentDescription = null,
+                                        tint = pColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = (if (state.drillActive != null) "[DRILL] " else "") + ins.posture,
+                                        color = TextPrimary,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = if (ins.qualifyingTriggers.isNotEmpty()) "Active Severe Triggers" else if (ins.closeWatchMode) "Close-Watch Monitoring" else "All Clear · Monitoring Active",
+                                        color = pColor,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
                             val subText = when {
                                 ins.qualifyingTriggers.isNotEmpty() ->
                                     "${ins.qualifyingTriggers.size} qualifying severe trigger(s) active — phone/watch alerts dispatched once per episode."
@@ -1418,8 +1447,8 @@ fun InsightsSheetContent(
                                 else ->
                                     "No tornado, severe thunderstorm, severe hail (≥1\"), or severe outlook (SLGT+) affecting your pin. ${ins.filteredCount} passing/weak/1-scan cells quietly filtered."
                             }
-                            Text(subText, color = TextPrimary.copy(alpha = 0.9f), fontSize = 12.sp, lineHeight = 17.sp)
-                            Spacer(Modifier.height(4.dp))
+                            Text(subText, color = TextPrimary.copy(alpha = 0.9f), fontSize = 12.5.sp, lineHeight = 18.sp)
+                            Spacer(Modifier.height(10.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1427,12 +1456,12 @@ fun InsightsSheetContent(
                                 listOf("Tornado", "60+ mph Wind", "Hail ≥1.00\"", "Outlook SLGT+ / Watch").forEach { tag ->
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0x44000000))
-                                            .border(1.dp, BorderColor, RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color(0x38000000))
+                                            .border(1.dp, pColor.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
                                     ) {
-                                        Text(tag, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(tag, color = TextPrimary.copy(alpha = 0.85f), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }

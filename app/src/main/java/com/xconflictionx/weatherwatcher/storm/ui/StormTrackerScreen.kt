@@ -22,10 +22,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -427,47 +434,68 @@ fun StormTrackerScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xEB151518))
-                    .border(1.dp, BorderColor, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xF01C1C22))
+                    .border(1.dp, BorderColor, RoundedCornerShape(22.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (ui.radarProduct == RadarProduct.CONUS_LOOP) {
                     IconButton(
                         onClick = { vm.togglePlayback() },
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(OrangeContainer)
+                            .background(OrangeAccent)
                     ) {
                         Icon(
                             if (ui.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play/Pause",
-                            tint = OrangeBright,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Slider(
-                        value = ui.frameIdx.toFloat(),
-                        onValueChange = { vm.setFrame(it.roundToInt()) },
-                        valueRange = 0f..10f,
-                        steps = 9,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = OrangeAccent,
-                            activeTrackColor = OrangeAccent,
-                            inactiveTrackColor = BorderColor
+
+                    // Custom Sleek Radar Timeline Scrubber
+                    RadarTimelineScrubber(
+                        frameIdx = ui.frameIdx,
+                        maxFrame = 10,
+                        onFrameChange = { vm.setFrame(it) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                    )
+
+                    val isLiveFrame = ui.frameIdx == 10
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isLiveFrame) SuccessContainer else RaisedSurface)
+                            .border(
+                                1.dp,
+                                if (isLiveFrame) SuccessGreen.copy(alpha = 0.6f) else BorderColor,
+                                RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isLiveFrame) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(SuccessGreen)
+                            )
+                        }
+                        Text(
+                            text = StormViewModel.LOOP_LABELS[ui.frameIdx],
+                            color = if (isLiveFrame) SuccessGreen else TextPrimary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                    )
-                    Text(
-                        text = StormViewModel.LOOP_LABELS[ui.frameIdx],
-                        color = if (ui.frameIdx == 10) SuccessGreen else TextPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.width(34.dp)
-                    )
+                    }
                 } else {
                     Text(
                         text = if (ui.radarProduct.isSingleSite) "${ui.radarSite} · ${ui.radarProduct.label}" else ui.radarProduct.label,
@@ -537,6 +565,93 @@ fun StormTrackerScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RadarTimelineScrubber(
+    frameIdx: Int,
+    maxFrame: Int,
+    onFrameChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnFrameChange by rememberUpdatedState(onFrameChange)
+    Box(
+        modifier = modifier
+            .pointerInput(maxFrame) {
+                detectTapGestures { offset ->
+                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    currentOnFrameChange((frac * maxFrame).roundToInt())
+                }
+            }
+            .pointerInput(maxFrame) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    currentOnFrameChange((frac * maxFrame).roundToInt())
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cy = h / 2f
+            val pad = 10.dp.toPx()
+            val trackW = (w - pad * 2f).coerceAtLeast(1f)
+            val trackH = 5.dp.toPx()
+            val frac = (frameIdx.toFloat() / maxFrame.toFloat()).coerceIn(0f, 1f)
+            val thumbX = pad + trackW * frac
+
+            // Inactive track
+            drawRoundRect(
+                color = Color(0xFF34343E),
+                topLeft = Offset(pad, cy - trackH / 2f),
+                size = Size(trackW, trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+            )
+
+            // Active gradient track
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF005A9E), OrangeAccent, OrangeBright),
+                    startX = pad,
+                    endX = thumbX.coerceAtLeast(pad + 1f)
+                ),
+                topLeft = Offset(pad, cy - trackH / 2f),
+                size = Size((thumbX - pad).coerceAtLeast(0f), trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+            )
+
+            // Subtle frame tick marks
+            for (i in 0..maxFrame) {
+                val tx = pad + trackW * (i.toFloat() / maxFrame.toFloat())
+                val passed = i <= frameIdx
+                drawCircle(
+                    color = if (passed) Color.White.copy(alpha = 0.55f) else Color(0xFF5A5A68),
+                    radius = 1.4.dp.toPx(),
+                    center = Offset(tx, cy)
+                )
+            }
+
+            // Outer thumb glow
+            drawCircle(
+                color = OrangeAccent.copy(alpha = 0.30f),
+                radius = 11.dp.toPx(),
+                center = Offset(thumbX, cy)
+            )
+            // Crisp thumb ring + center
+            drawCircle(
+                color = Color.White,
+                radius = 7.dp.toPx(),
+                center = Offset(thumbX, cy)
+            )
+            drawCircle(
+                color = OrangeAccent,
+                radius = 4.5.dp.toPx(),
+                center = Offset(thumbX, cy)
+            )
         }
     }
 }

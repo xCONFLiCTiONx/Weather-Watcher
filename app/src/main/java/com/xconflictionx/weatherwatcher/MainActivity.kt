@@ -8,7 +8,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,15 +77,13 @@ class MainActivity : ComponentActivity() {
             val stormTier = primaryAssessment?.tier ?: stormState.health.maxTier
             val stormBadge = primaryAssessment?.badge
 
-            // Robust check for permissions on launch
-            LaunchedEffect(Unit) {
+            val prefs = remember { getSharedPreferences("weather_prefs", MODE_PRIVATE) }
+            var showOnboarding by remember { mutableStateOf(!prefs.getBoolean("onboarding_completed", false)) }
+
+            fun launchCorePermissions() {
                 val permissionsToRequest = mutableListOf<String>()
-
-                if (location.isBlank() || location == "New York") {
-                    permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
-                    permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }
-
+                permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+                permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val status = androidx.core.content.ContextCompat.checkSelfPermission(
                         this@MainActivity,
@@ -84,7 +93,6 @@ class MainActivity : ComponentActivity() {
                         permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-
                 if (permissionsToRequest.isNotEmpty()) {
                     requestPermissionLauncher.launch(permissionsToRequest.toTypedArray())
                 } else {
@@ -92,7 +100,86 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // If onboarding already completed, keep background monitor running
+            LaunchedEffect(showOnboarding) {
+                if (!showOnboarding) {
+                    stormViewModel.startBackgroundMonitorIfEnabled()
+                }
+            }
+
             WeatherWatcherTheme(themeMode = themeMode) {
+                if (showOnboarding) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            prefs.edit().putBoolean("onboarding_completed", true).apply()
+                            showOnboarding = false
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        },
+                        title = {
+                            Text(
+                                text = "Welcome to Weather Watcher",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "Let's get you set up in one tap so you receive accurate local forecasts, severe storm warnings, and local safety alerts (including boil-water advisories).",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = "Location Access: Used to fetch your local weather, radar, and nearby emergency alerts. Optional background location is only used if you enable 24/7 storm monitoring in Settings.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = "Notifications: Used to alert you immediately when severe weather or local safety advisories are issued.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    prefs.edit().putBoolean("onboarding_completed", true).apply()
+                                    showOnboarding = false
+                                    launchCorePermissions()
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Allow & Get Started")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    prefs.edit().putBoolean("onboarding_completed", true).apply()
+                                    showOnboarding = false
+                                }
+                            ) {
+                                Text("Later")
+                            }
+                        }
+                    )
+                }
                 val navController = rememberNavController()
 
                 LaunchedEffect(deepLinkRoute) {

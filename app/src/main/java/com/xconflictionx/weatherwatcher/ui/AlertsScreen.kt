@@ -835,15 +835,12 @@ fun CurrentWeatherHero(
     selectedAnimationRes: Int?,
     onClick: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
-    
-    // Solid Blue Card as requested
-    val cardColor = MaterialTheme.colorScheme.primary
-    
-    // Explicit Black/White based on theme for perfect contrast
-    val textColor = if (isDark) Color.White else Color.Black
-    val subTextColor = textColor.copy(alpha = 0.7f)
-    val infoSurfaceColor = textColor.copy(alpha = 0.15f)
+    // Always crisp white typography over the rich atmospheric sky canvas
+    val isDark = true
+    val textColor = Color.White
+    val subTextColor = Color.White.copy(alpha = 0.78f)
+    val infoSurfaceColor = Color.White.copy(alpha = 0.16f)
+    val isDayNow = isDaytimeNow(weatherValues?.sunrise, weatherValues?.sunset)
 
     Card(
         modifier = Modifier
@@ -851,13 +848,15 @@ fun CurrentWeatherHero(
             .padding(16.dp),
         onClick = onClick,
         shape = RoundedCornerShape(32.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F2544))
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Animated Weather Background Layer (Matches Card Size Exactly)
-            WeatherBackground(
-                resId = selectedAnimationRes,
+            // Procedural Time-of-Day & Weather-Accurate Atmospheric Sky
+            AtmosphericWeatherBackground(
+                condition = weatherValues?.condition ?: "Clear",
+                sunrise = weatherValues?.sunrise,
+                sunset = weatherValues?.sunset,
                 modifier = Modifier.matchParentSize()
             )
 
@@ -875,12 +874,12 @@ fun CurrentWeatherHero(
                     textAlign = TextAlign.Center
                 )
                 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 
-                WeatherIcon(
-                    condition = weatherValues?.condition ?: "N/A",
-                    size = 100.dp,
-                    tint = textColor
+                ColorfulWeatherIcon(
+                    condition = weatherValues?.condition ?: "Clear",
+                    isDay = isDayNow,
+                    size = 96.dp
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -1441,22 +1440,14 @@ fun WeatherIcon(
     condition: String,
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 48.dp,
-    tint: Color? = null
+    tint: Color? = null,
+    isDay: Boolean = true
 ) {
-    val iconData = when {
-        condition.contains("Thunderstorm", true) -> Icons.Default.Thunderstorm to Color(0xFFFFB300) // Yellow-Orange Lightning
-        condition.contains("Rain", true) || condition.contains("Showers", true) -> Icons.Default.Thunderstorm to Color(0xFF03A9F4) // Blue Rain
-        condition.contains("Sun", true) || condition.contains("Clear", true) -> Icons.Default.WbSunny to Color(0xFFFFD600) // Golden Sun
-        condition.contains("Snow", true) -> Icons.Default.AcUnit to Color(0xFFB3E5FC) // Cyan/White Snow
-        condition.contains("Cloudy", true) || condition.contains("Clouds", true) -> Icons.Default.Cloud to Color.White
-        else -> Icons.Default.CloudQueue to Color.White
-    }
-    
-    Icon(
-        imageVector = iconData.first,
-        contentDescription = null,
-        modifier = modifier.size(size),
-        tint = tint ?: iconData.second
+    ColorfulWeatherIcon(
+        condition = condition,
+        isDay = isDay,
+        size = size,
+        modifier = modifier
     )
 }
 
