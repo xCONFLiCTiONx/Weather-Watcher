@@ -175,8 +175,14 @@ fun StormTrackerScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xE6151518))
-                            .border(1.dp, BorderColor, RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xE6252A36), Color(0xD9161922)))
+                            )
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))),
+                                RoundedCornerShape(14.dp)
+                            )
                             .clickable(onClick = onNavigateBack),
                         contentAlignment = Alignment.Center
                     ) {
@@ -192,8 +198,15 @@ fun StormTrackerScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xE6151518))
-                            .border(1.2.dp, if (tier >= 2) tierColor(tier) else BorderColor, RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xE6252A36), Color(0xD9161922)))
+                            )
+                            .border(
+                                1.2.dp,
+                                if (tier >= 2) Brush.verticalGradient(listOf(tierColor(tier), tierColor(tier).copy(alpha = 0.5f)))
+                                else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))),
+                                RoundedCornerShape(14.dp)
+                            )
                             .clickable { vm.toggleSheet(ActiveSheet.INFO) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -435,8 +448,14 @@ fun StormTrackerScreen(
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xF01C1C22))
-                    .border(1.dp, BorderColor, RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xEB272D3A), Color(0xE0171A23)))
+                    )
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))),
+                        RoundedCornerShape(22.dp)
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -669,8 +688,16 @@ private fun RailButton(
             modifier = Modifier
                 .width(52.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (active) OrangeContainer else Color(0xE6151518))
-                .border(1.dp, if (active) OrangeAccent else BorderColor, RoundedCornerShape(14.dp))
+                .background(
+                    if (active) Brush.verticalGradient(listOf(OrangeContainer, Color(0xE6091E36)))
+                    else Brush.verticalGradient(listOf(Color(0xE6252A36), Color(0xD9161922)))
+                )
+                .border(
+                    1.dp,
+                    if (active) Brush.verticalGradient(listOf(OrangeBright, OrangeAccent))
+                    else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))),
+                    RoundedCornerShape(14.dp)
+                )
                 .clickable(onClick = onClick)
                 .padding(vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

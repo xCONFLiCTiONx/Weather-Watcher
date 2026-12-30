@@ -73,7 +73,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_STORM_WARNING_NAME = "Approaching Severe Alerts (Tier 2)"
 
         const val CHANNEL_STORM_EMERGENCY = "storm_tier_emergency"
-        const val CHANNEL_STORM_EMERGENCY_NAME = "Take Shelter / Tornado Emergency (Tier 3–4)"
+        const val CHANNEL_STORM_EMERGENCY_NAME = "Severe Emergency Alerts (Tier 3–4)"
 
         const val CHANNEL_STORM_MONITOR = "storm_monitor_service"
         const val CHANNEL_STORM_MONITOR_NAME = "24/7 Storm Monitor (Ongoing Status)"
@@ -165,7 +165,7 @@ class NotificationHelper(private val context: Context) {
                 id = CHANNEL_STORM_EMERGENCY,
                 groupId = GROUP_STORM_TRACKER,
                 name = CHANNEL_STORM_EMERGENCY_NAME,
-                description = "Immediate life-threatening tornado warnings and take-shelter alerts (Tier 3–4).",
+                description = "Official NWS extreme weather warnings and urgent severe alerts (Tier 3–4).",
                 importance = NotificationManager.IMPORTANCE_HIGH
             ),
             NotificationChannelMeta(
@@ -212,7 +212,7 @@ class NotificationHelper(private val context: Context) {
             // Register clear channel groups for Android's Notification Settings UI
             val groups = listOf(
                 NotificationChannelGroup(GROUP_WEATHER_WATCHER, "Weather Watcher"),
-                NotificationChannelGroup(GROUP_STORM_TRACKER, "Storm Tracker & Radar")
+                NotificationChannelGroup(GROUP_STORM_TRACKER, "Weather Radar & Severe Alerts")
             )
             nm.createNotificationChannelGroups(groups)
 

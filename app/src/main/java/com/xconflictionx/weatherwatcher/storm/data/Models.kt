@@ -613,7 +613,7 @@ enum class RadarProduct(val code: String, val label: String, val isSingleSite: B
     MRMS_CREF("mrms_cref", "MRMS Multi-Radar", false),
     SITE_BVEL("site_bvel", "Velocity (Couplets)", true),
     SITE_SRV("site_srv", "Storm-Rel Velocity", true),
-    SITE_BDHC("site_bdhc", "Debris / Hail", true),
+    SITE_BDHC("site_bdhc", "Hydrometeor Class", true),
     SITE_BREF("site_bref", "HD Single-Site", true),
     MRMS_TOPS("mrms_tops", "Echo Tops", false),
     MRMS_PTYPE("mrms_ptype", "Precip Type", false)

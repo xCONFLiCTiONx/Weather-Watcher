@@ -32,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xconflictionx.weatherwatcher.storm.ui.StormViewModel
+import com.xconflictionx.weatherwatcher.ui.theme.glassSurface
 import com.xconflictionx.weatherwatcher.util.NotificationChannelMeta
 import com.xconflictionx.weatherwatcher.util.NotificationHelper
 
@@ -305,7 +306,7 @@ fun SettingsScreen(
 
             // 6b. Storm Tracker Engine & Radar Preferences
             item {
-                SettingsSection(title = "Storm Tracker & Radar", icon = Icons.Default.Radar) {
+                SettingsSection(title = "Weather Radar & Monitoring", icon = Icons.Default.Radar) {
                     StormTrackerSettingsCard(
                         followGpsEnabled = stormSettings.followGpsEnabled,
                         quietBroadRotation = stormSettings.quietBroadRotation,
@@ -391,12 +392,10 @@ fun SettingsScreen(
                     val selectedCount = hazards.count { h ->
                         !selectedAlerts.contains("__NONE__") && (selectedAlerts.isEmpty() || selectedAlerts.contains(h))
                     }
-                    OutlinedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.outlinedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(shape = RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -846,7 +845,7 @@ fun NotificationControlCenter(
 
         // Group 2: Storm Tracker Channels
         Text(
-            text = "STORM TRACKER & RADAR ALERTS",
+            text = "RADAR & SEVERE WEATHER ALERTS",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold,

@@ -102,7 +102,10 @@ function Select-TargetDevice {
     return $devices[0]
 }
 
-# Determine requested actions (default: build + install + launch)
+# Determine requested actions
+# Default (no flags): build APK, and auto-install/launch if a device is connected (skip gracefully if none).
+# Explicit -Install / -Launch / -Run / -Device: require a connected device.
+$explicitDeviceAction = $Install -or $Launch -or $Run -or [bool]$Device
 $doInstall = $true
 $doLaunch = $true
 
@@ -121,15 +124,6 @@ Push-Location $ProjectRoot
 try {
     if (-not (Test-Path $GradleWrapper)) {
         throw "Gradle wrapper not found at '$GradleWrapper'."
-    }
-
-    $adbPath = $null
-    $targetDevice = $null
-    if ($doInstall -or $doLaunch) {
-        Write-Step 'Checking connected Android device'
-        $adbPath = Resolve-AdbPath
-        $targetDevice = Select-TargetDevice -AdbPath $adbPath -RequestedDevice $Device
-        Write-Success "Target device: $targetDevice"
     }
 
     $gradleTasks = @()
@@ -154,6 +148,24 @@ try {
     $apkInfo = Get-Item $apkPath
     $apkSizeMb = [math]::Round($apkInfo.Length / 1MB, 2)
     Write-Success "APK ready: $($apkInfo.FullName) ($apkSizeMb MB)"
+
+    $adbPath = $null
+    $targetDevice = $null
+    if ($doInstall -or $doLaunch) {
+        Write-Step 'Checking connected Android device'
+        try {
+            $adbPath = Resolve-AdbPath
+            $targetDevice = Select-TargetDevice -AdbPath $adbPath -RequestedDevice $Device
+            Write-Success "Target device: $targetDevice"
+        } catch {
+            if ($explicitDeviceAction) {
+                throw
+            }
+            Write-Host "    No Android device connected - skipping install/launch." -ForegroundColor Yellow
+            $doInstall = $false
+            $doLaunch = $false
+        }
+    }
 
     if ($doInstall) {
         Write-Step "Installing APK on $targetDevice"

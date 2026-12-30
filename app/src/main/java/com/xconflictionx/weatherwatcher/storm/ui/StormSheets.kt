@@ -90,13 +90,30 @@ fun BentoCard(
     background: Color = CardSurface,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val shape = RoundedCornerShape(16.dp)
+    val fillBrush = if (background == CardSurface) {
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(GlassTop, GlassBottom))
+    } else {
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(background.copy(alpha = 0.96f), background.copy(alpha = 0.80f))
+        )
+    }
+    val borderBrush = if (accentBorder == BorderColor) {
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f))
+        )
+    } else {
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(accentBorder.copy(alpha = 0.85f), accentBorder.copy(alpha = 0.35f))
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .border(1.dp, accentBorder, RoundedCornerShape(12.dp))
-            .padding(12.dp),
+            .clip(shape)
+            .background(brush = fillBrush, shape = shape)
+            .border(1.dp, brush = borderBrush, shape = shape)
+            .padding(14.dp),
         content = content
     )
 }
@@ -226,14 +243,14 @@ fun LayersSheetContent(
             val ov = ui.overlays
             val overlayItems = listOf(
                 Triple("Warnings", ov.warnings) { v: Boolean -> vm.updateOverlays { it.copy(warnings = v) } },
-                Triple("Tornado Tracks", ov.tornadoes) { v: Boolean -> vm.updateOverlays { it.copy(tornadoes = v) } },
+                Triple("Storm Paths", ov.tornadoes) { v: Boolean -> vm.updateOverlays { it.copy(tornadoes = v) } },
                 Triple("Location Outlook", ov.temps) { v: Boolean -> vm.updateOverlays { it.copy(temps = v) } },
                 Triple("Winter Advisories", ov.winter) { v: Boolean -> vm.updateOverlays { it.copy(winter = v) } },
                 Triple("Severe Cores", ov.severeCores) { v: Boolean -> vm.updateOverlays { it.copy(severeCores = v) } },
                 Triple("Storm Cells", ov.cells) { v: Boolean -> vm.updateOverlays { it.copy(cells = v) } },
                 Triple("Watches & MDs", ov.watches) { v: Boolean -> vm.updateOverlays { it.copy(watches = v) } },
                 Triple("Spotter Reports", ov.lsr) { v: Boolean -> vm.updateOverlays { it.copy(lsr = v) } },
-                Triple("Tornado Outlook", ov.outlookTorn) { v: Boolean -> vm.updateOverlays { it.copy(outlookTorn = v) } },
+                Triple("SPC Outlook", ov.outlookTorn) { v: Boolean -> vm.updateOverlays { it.copy(outlookTorn = v) } },
                 Triple("Distance Rings", ov.rings) { v: Boolean -> vm.updateOverlays { it.copy(rings = v) } },
                 Triple("Radar Sites", ov.radars) { v: Boolean -> vm.updateOverlays { it.copy(radars = v) } }
             )
@@ -536,7 +553,7 @@ private fun StormsTab(
 
             val torRegional = state.likelyCores.filter { it.kind == "tornado_core" || it.tvs == "TVS" }
             SectionHeader(
-                "Active Tornado & Severe Threats",
+                "Active Severe Weather Alerts",
                 if (assessment.activeThreats.isNotEmpty()) "${assessment.activeThreats.size} approaching" else "${torRegional.size} regional"
             )
 
@@ -596,7 +613,7 @@ private fun StormsTab(
                 }
             } else {
                 BentoCard {
-                    Text("No tornadoes or severe threats approaching your location.", color = TextMuted, fontSize = 13.sp)
+                    Text("No active severe weather alerts for your location.", color = TextMuted, fontSize = 13.sp)
                 }
             }
 

@@ -2,7 +2,10 @@ package com.xconflictionx.weatherwatcher.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -10,9 +13,16 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
@@ -111,4 +121,65 @@ fun WeatherWatcherTheme(
         typography = Typography,
         content = content
     )
+}
+
+/**
+ * Frosted glass container modifier that gives tiles and cards a luminous,
+ * slightly brighter glass surface over the deeper background canvas, with a
+ * crisp specular top-to-bottom rim highlight in both dark and light themes.
+ */
+@Composable
+fun Modifier.glassSurface(
+    shape: Shape = RoundedCornerShape(24.dp),
+    tintColor: Color? = null,
+    borderColor: Color? = null,
+    borderWidth: Dp = 1.dp,
+    elevated: Boolean = false
+): Modifier {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fillBrush = if (tintColor != null) {
+        Brush.verticalGradient(
+            colors = listOf(
+                tintColor.copy(alpha = if (isDark) 0.30f else 0.20f),
+                tintColor.copy(alpha = if (isDark) 0.16f else 0.10f)
+            )
+        )
+    } else if (isDark) {
+        Brush.verticalGradient(
+            colors = if (elevated) {
+                listOf(Color(0xFF33394A), Color(0xFF252A36))
+            } else {
+                listOf(DarkGlassFillTop, DarkGlassFillBottom)
+            }
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(LightGlassFillTop, LightGlassFillBottom)
+        )
+    }
+
+    val strokeBrush = if (borderColor != null) {
+        Brush.verticalGradient(
+            colors = listOf(borderColor.copy(alpha = 0.85f), borderColor.copy(alpha = 0.35f))
+        )
+    } else if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (elevated) 0.22f else 0.16f),
+                Color.White.copy(alpha = 0.05f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.95f),
+                LightBorder.copy(alpha = 0.70f)
+            )
+        )
+    }
+
+    return this
+        .clip(shape)
+        .background(brush = fillBrush, shape = shape)
+        .border(width = borderWidth, brush = strokeBrush, shape = shape)
 }

@@ -1,6 +1,8 @@
 package com.xconflictionx.weatherwatcher.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -8,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,10 +19,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -31,6 +36,7 @@ import com.xconflictionx.weatherwatcher.data.PollenData
 import com.xconflictionx.weatherwatcher.data.PollenDayInfo
 import com.xconflictionx.weatherwatcher.data.WeatherEvent
 import com.xconflictionx.weatherwatcher.data.*
+import com.xconflictionx.weatherwatcher.ui.theme.glassSurface
 import com.xconflictionx.weatherwatcher.util.ConsoleManager
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -84,7 +90,7 @@ fun AlertsScreen(
                                     }
                                 }
                             ) {
-                                Icon(Icons.Default.Radar, contentDescription = "Storm Tracker & Radar")
+                                Icon(Icons.Default.Radar, contentDescription = "Live Weather Radar")
                             }
                         }
                         IconButton(onClick = { viewModel.refreshWeather(isManual = true) }) {
@@ -95,7 +101,7 @@ fun AlertsScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.background
                     )
                 )
                 if (isRefreshing) {
@@ -112,7 +118,7 @@ fun AlertsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(MaterialTheme.colorScheme.background)
         ) {
             if (stormThreatTier >= 2 && !stormBadgeLabel.isNullOrBlank()) {
                 item {
@@ -140,13 +146,13 @@ fun AlertsScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Storm Tracker: $stormBadgeLabel",
+                                    text = "Severe Weather Alert: $stormBadgeLabel",
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text(
-                                    text = "Tap to open live NEXRAD storm radar & shelter guidance",
+                                    text = "Tap to view live NEXRAD weather radar & NWS alerts",
                                     color = Color(0xFFA1A1AA),
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -308,6 +314,70 @@ fun AlertsScreen(
 }
 
 @Composable
+fun GlassDetailDialog(
+    onDismiss: () -> Unit,
+    closeButtonText: String = "Close",
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = maxDialogHeight)
+                .glassSurface(shape = RoundedCornerShape(28.dp), elevated = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
+                // Scrollable body capped so the dialog never overflows the screen
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = content
+                )
+
+                // Always-visible bottom close button
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(closeButtonText, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Always-visible top-right blue circle with white X
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun MainWeatherDetailDialog(
     location: String,
     weatherValues: WeatherValues?,
@@ -316,31 +386,18 @@ fun MainWeatherDetailDialog(
     dailyForecast: List<ForecastPeriod>,
     onDismiss: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    GlassDetailDialog(
+        onDismiss = onDismiss,
+        closeButtonText = "Close Full Report"
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.9f)
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(32.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Official Weather Briefing",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.ExtraBold
-                )
+        Text(
+            text = "Official Weather Briefing",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(horizontal = 36.dp),
+            textAlign = TextAlign.Center
+        )
                 
                 Text(
                     text = location.ifBlank { "Current Conditions" },
@@ -478,20 +535,8 @@ fun MainWeatherDetailDialog(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(32.dp))
-                
-                Button(
-                    onClick = onDismiss, 
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text("Close Full Report")
-                }
             }
         }
-    }
-}
 
 @Composable
 fun BriefingSection(title: String, summary: String, color: Color) {
@@ -519,38 +564,24 @@ fun BriefingSection(title: String, summary: String, color: Color) {
 
 @Composable
 fun ForecastDetailDialog(period: ForecastPeriod, onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    GlassDetailDialog(
+        onDismiss = onDismiss,
+        closeButtonText = "Close"
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.85f)
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(32.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = if (period.name.isNullOrBlank()) {
-                        try {
-                            ZonedDateTime.parse(period.startTime).format(DateTimeFormatter.ofPattern("h:mm a, MMM d"))
-                        } catch (e: Exception) { 
-                        ConsoleManager.logError("AlertsScreen", "Forecast time parsing error", e)
-                        "Forecast Detail" 
-                    }
-                    } else period.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
+        Text(
+            text = if (period.name.isNullOrBlank()) {
+                try {
+                    ZonedDateTime.parse(period.startTime).format(DateTimeFormatter.ofPattern("h:mm a, MMM d"))
+                } catch (e: Exception) {
+                    ConsoleManager.logError("AlertsScreen", "Forecast time parsing error", e)
+                    "Forecast Detail"
+                }
+            } else period.name,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 36.dp)
+        )
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 WeatherIcon(condition = period.shortForecast ?: "", size = 72.dp, tint = MaterialTheme.colorScheme.primary)
@@ -621,20 +652,8 @@ fun ForecastDetailDialog(period: ForecastPeriod, onDismiss: () -> Unit) {
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(32.dp))
-                
-                Button(
-                    onClick = onDismiss, 
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text("Close")
-                }
             }
         }
-    }
-}
 
 @Composable
 fun StatItem(icon: ImageVector, label: String, value: String, modifier: Modifier = Modifier) {
@@ -651,21 +670,17 @@ fun StatItem(icon: ImageVector, label: String, value: String, modifier: Modifier
 
 @Composable
 fun AqiDetailDialog(info: AqiDayInfo, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = "Air Quality Breakdown",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
+    GlassDetailDialog(
+        onDismiss = onDismiss,
+        closeButtonText = "Close"
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Air Quality Breakdown",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 36.dp)
+            )
                 Text(
                     text = info.date,
                     style = MaterialTheme.typography.labelMedium,
@@ -705,15 +720,9 @@ fun AqiDetailDialog(info: AqiDayInfo, onDismiss: () -> Unit) {
                 PollutantRow("NO2", info.no2, "Nitrogen dioxide")
                 PollutantRow("CO", info.co, "Carbon monoxide")
                 PollutantRow("SO2", info.so2, "Sulfur dioxide")
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Close")
-                }
             }
         }
     }
-}
 
 @Composable
 fun PollutantRow(name: String, value: Float?, label: String) {
@@ -735,21 +744,17 @@ fun PollenTrendDialog(
     dailyPollen: List<PollenDayInfo>,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = "$label 7-Day Trend",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
+    GlassDetailDialog(
+        onDismiss = onDismiss,
+        closeButtonText = "Close"
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "$label 7-Day Trend",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 36.dp)
+            )
                 Spacer(modifier = Modifier.height(20.dp))
 
                 dailyPollen.forEach { info ->
@@ -792,15 +797,9 @@ fun PollenTrendDialog(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Close")
-                }
             }
         }
     }
-}
 
 fun getAqiColor(label: String): Color {
     return when (label) {
@@ -848,7 +847,13 @@ fun CurrentWeatherHero(
             .padding(16.dp),
         onClick = onClick,
         shape = RoundedCornerShape(32.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
+            )
+        ),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F2544))
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -1147,17 +1152,17 @@ fun ForecastItem(
     val isFreeze = period.isFreezing()
     val freezeColor = if (isSystemInDarkTheme()) Color(0xFF81D4FA) else Color(0xFF01579B)
 
-    Card(
-        onClick = { onItemClick(period) },
+    val tileShape = RoundedCornerShape(24.dp)
+    Box(
         modifier = Modifier
             .width(if (isDaily) 120.dp else 100.dp)
-            .height(if (isFreeze) 172.dp else 160.dp), // Fixed height for uniform alignment
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isFreeze) freezeColor.copy(alpha = 0.16f)
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
-        border = if (isFreeze) androidx.compose.foundation.BorderStroke(1.dp, freezeColor.copy(alpha = 0.6f)) else null
+            .height(if (isFreeze) 172.dp else 160.dp)
+            .glassSurface(
+                shape = tileShape,
+                tintColor = if (isFreeze) freezeColor else null,
+                borderColor = if (isFreeze) freezeColor.copy(alpha = 0.7f) else null
+            )
+            .clickable { onItemClick(period) }
     ) {
         Column(
             modifier = Modifier.padding(14.dp).fillMaxSize(),
@@ -1173,7 +1178,8 @@ fun ForecastItem(
             WeatherIcon(
                 condition = period.shortForecast ?: "",
                 size = 32.dp,
-                tint = if (isFreeze) freezeColor else MaterialTheme.colorScheme.primary
+                tint = if (isFreeze) freezeColor else MaterialTheme.colorScheme.primary,
+                isDay = period.isDaytime ?: true
             )
             Text(
                 text = "${period.temperature}°",
@@ -1207,18 +1213,19 @@ fun UpcomingFreezingTempsDialog(
     onDismiss: () -> Unit
 ) {
     val freezeColor = if (isSystemInDarkTheme()) Color(0xFF81D4FA) else Color(0xFF01579B)
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    GlassDetailDialog(
+        onDismiss = onDismiss,
+        closeButtonText = "Close"
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(end = 36.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.AcUnit, contentDescription = null, tint = freezeColor, modifier = Modifier.size(28.dp))
                     Text(
                         text = "Upcoming Freezing Temps",
@@ -1274,15 +1281,9 @@ fun UpcomingFreezingTempsDialog(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                    Text("Close")
-                }
             }
         }
     }
-}
 
 @Composable
 fun AllergyStream(
@@ -1331,13 +1332,13 @@ fun PollenTile(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Card(
-        onClick = onClick,
+    val tileShape = RoundedCornerShape(24.dp)
+    Box(
         modifier = Modifier
             .width(120.dp)
-            .height(160.dp), // Uniform height across all Sentinel tiles
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            .height(160.dp)
+            .glassSurface(shape = tileShape)
+            .clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(16.dp).fillMaxSize(),
@@ -1395,13 +1396,13 @@ fun AqiTile(
         info.date
     }
 
-    Card(
-        onClick = { onTileClick(info) },
+    val tileShape = RoundedCornerShape(24.dp)
+    Box(
         modifier = Modifier
             .width(120.dp)
-            .height(160.dp), // Fixed height for uniform alignment
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            .height(160.dp)
+            .glassSurface(shape = tileShape)
+            .clickable { onTileClick(info) }
     ) {
         Column(
             modifier = Modifier.padding(16.dp).fillMaxSize(),
@@ -1453,91 +1454,67 @@ fun WeatherIcon(
 
 @Composable
 fun AlertDetailDialog(alert: WeatherEvent, onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    GlassDetailDialog(
+        onDismiss = onDismiss,
+        closeButtonText = "Close Details"
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.9f)
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(32.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = alert.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 36.dp)
+            )
+
+            val severityColor = getSeverityColor(alert.severity)
+            Surface(
+                color = severityColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.padding(vertical = 12.dp)
             ) {
                 Text(
-                    text = alert.title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = alert.severity,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = severityColor,
                     fontWeight = FontWeight.Bold
                 )
-                
-                val severityColor = getSeverityColor(alert.severity)
-                Surface(
-                    color = severityColor.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.padding(vertical = 12.dp)
-                ) {
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(bottom = 16.dp))
+
+            val displayDesc = alert.description?.trim()
+            if (!displayDesc.isNullOrBlank()) {
+                Text(
+                    text = displayDesc,
+                    style = MaterialTheme.typography.bodyMedium,
+                    lineHeight = 24.sp
+                )
+            } else {
+                Text(
+                    text = "No additional details provided by source.",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+            }
+
+            alert.instruction?.let {
+                if (it.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(24.dp))
                     Text(
-                        text = alert.severity,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = severityColor,
-                        fontWeight = FontWeight.Bold
+                        text = "Action Required:",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(bottom = 16.dp))
-
-                Box(modifier = Modifier.weight(1f)) {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        val displayDesc = alert.description?.trim()
-                        if (!displayDesc.isNullOrBlank()) {
-                            Text(
-                                text = displayDesc,
-                                style = MaterialTheme.typography.bodyMedium,
-                                lineHeight = 24.sp
-                            )
-                        } else {
-                            Text(
-                                text = "No additional details provided by source.",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            )
-                        }
-                        
-                        alert.instruction?.let {
-                            if (it.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(24.dp))
-                                Text(
-                                    text = "Action Required:",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    lineHeight = 24.sp
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
-                }
-
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
-                ) {
-                    Text("Close Details")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 24.sp
+                    )
                 }
             }
         }
@@ -1552,13 +1529,16 @@ fun AlertItem(
     val severityColor = getSeverityColor(alert.severity)
     val isLocal = alert.id.contains("infra", true)
 
-    Card(
-        onClick = onClick,
+    val alertShape = RoundedCornerShape(18.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .glassSurface(
+                shape = alertShape,
+                borderColor = severityColor.copy(alpha = 0.45f)
+            )
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -1609,25 +1589,32 @@ fun AlertItem(
 
 @Composable
 fun EmptyAlertsView() {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 40.dp, bottom = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .glassSurface(shape = RoundedCornerShape(22.dp))
     ) {
-        Icon(
-            imageVector = Icons.Default.CheckCircleOutline,
-            contentDescription = null,
-            modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "No active hazards or local updates",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-            textAlign = TextAlign.Center
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 28.dp, horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircleOutline,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "No active hazards or local updates",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

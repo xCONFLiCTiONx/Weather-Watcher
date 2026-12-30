@@ -5,12 +5,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Primary Blue (#0078D4) + Refined Grays (#181818) Design System for Radar & Storm Tracker
-val AppBg = Color(0xFF181818)
-val DrawerBg = Color(0xFF1C1C20)
-val CardSurface = Color(0xFF222228)
-val RaisedSurface = Color(0xFF2A2A32)
-val BorderColor = Color(0xFF34343E)
+// Primary Blue (#0078D4) + Glassy Dark Grays Design System for Radar & Storm Tracker
+val AppBg = Color(0xFF14161B)
+val DrawerBg = Color(0xFF181B22)
+val CardSurface = Color(0xFF252A35)
+val RaisedSurface = Color(0xFF2E3442)
+val BorderColor = Color(0xFF3E4658)
+val GlassTop = Color(0xFF2C3240)
+val GlassBottom = Color(0xFF212632)
+val GlassStroke = Color(0x28FFFFFF)
+val FloatingGlassBg = Color(0xD91A1E28)
 val OrangeAccent = Color(0xFF0078D4)
 val OrangeBright = Color(0xFF4DA6FF)
 val OrangeContainer = Color(0xFF0D2847)
