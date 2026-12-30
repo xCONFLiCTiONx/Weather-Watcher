@@ -476,7 +476,7 @@ private fun StormsTab(
                 Text("Standalone Setup Required", color = OrangeBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Add your home or current GPS location so Weather Watcher can compute tornado CPA/ETA and shelter guidance directly on your phone — no server required.",
+                    "Add your home or current GPS location so Weather Watcher can compute storm CPA/ETA and severe weather guidance directly on your phone — no server required.",
                     color = TextPrimary, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(10.dp))
@@ -521,7 +521,7 @@ private fun StormsTab(
 
                 // 5-segment Tier Bar
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val labels = listOf("Clear", "Watch", "Sturdy", "Shelter", "EF3-5")
+                    val labels = listOf("Clear", "Watch", "Advisory", "Warning", "Extreme")
                     labels.forEachIndexed { idx, lbl ->
                         val active = idx == assessment.tier
                         Box(
@@ -632,7 +632,7 @@ private fun StormsTab(
                 if (showPassing) {
                     Spacer(Modifier.height(8.dp))
                     if (assessment.passingStorms.isEmpty()) {
-                        Text("Weak rotation & distant storms are automatically quieted.", color = TextMuted, fontSize = 12.sp)
+                        Text("Distant and non-threatening storms are automatically quieted.", color = TextMuted, fontSize = 12.sp)
                     } else {
                         assessment.passingStorms.forEach { p ->
                             Column(
@@ -667,7 +667,7 @@ private fun StormsTab(
         SectionHeader("Drill & Notification Test", state.drillActive ?: "LIVE")
         BentoCard {
             Text(
-                "Test shelter tiers, map forecast cones, and phone/watch alarms safely without live storms.",
+                "Test alert levels, map forecast cones, and phone/watch alarms safely without live storms.",
                 color = TextMuted, fontSize = 12.sp
             )
             Spacer(Modifier.height(8.dp))
@@ -676,12 +676,12 @@ private fun StormsTab(
                     onClick = { vm.triggerDrill("ef1_laundromat") },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                ) { Text("EF1", fontSize = 11.sp, color = OrangeBright) }
+                ) { Text("Severe", fontSize = 11.sp, color = OrangeBright) }
                 OutlinedButton(
                     onClick = { vm.triggerDrill("ef5_emergency") },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                ) { Text("EF5 Emerg", fontSize = 11.sp, color = ExtremeMagenta) }
+                ) { Text("Extreme", fontSize = 11.sp, color = ExtremeMagenta) }
                 OutlinedButton(
                     onClick = { vm.triggerDrill("passing_south") },
                     modifier = Modifier.weight(1f),
@@ -742,7 +742,7 @@ private fun WarningsTab(
                     Spacer(Modifier.height(6.dp))
                     Text("Categorical: ${spc.categorical ?: "General / None"}", color = TextPrimary, fontSize = 13.sp)
                     Text(
-                        "Tornado Risk: ${spc.tornado ?: "None"}${if (spc.significantTornado) " [EF2-EF5 HATCHED]" else ""}",
+                        "Severe Risk: ${spc.tornado ?: "None"}${if (spc.significantTornado) " [SIGNIFICANT]" else ""}",
                         color = if (spc.significantTornado) ExtremeMagenta else TextPrimary,
                         fontSize = 13.sp
                     )
@@ -1262,20 +1262,6 @@ private fun LocationsSettingsTab(
 
             HorizontalDivider(color = BorderColor, modifier = Modifier.padding(vertical = 8.dp))
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Filter Weak Rotation Noise", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Quiets broad meso 1–3 and storms passing cleanly away.", color = TextMuted, fontSize = 11.sp)
-                }
-                Switch(
-                    checked = s.quietBroadRotation,
-                    onCheckedChange = { on -> vm.updateSettings { it.copy(quietBroadRotation = on) } },
-                    colors = SwitchDefaults.colors(checkedThumbColor = AppBg, checkedTrackColor = OrangeAccent)
-                )
-            }
-
-            HorizontalDivider(color = BorderColor, modifier = Modifier.padding(vertical = 8.dp))
-
             Text("Radar & NWS Coverage", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1285,26 +1271,6 @@ private fun LocationsSettingsTab(
                         selected = sel,
                         onClick = { vm.updateSettings { it.copy(coverageMode = code) } },
                         label = { Text(lbl, fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = RaisedSurface,
-                            labelColor = TextMuted,
-                            selectedContainerColor = OrangeContainer,
-                            selectedLabelColor = OrangeBright
-                        )
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text("Minimum Notification Tier", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1 to "T1 Watch", 2 to "T2 Severe", 3 to "T3 Shelter", 4 to "T4 EF3+").forEach { (t, lbl) ->
-                    val sel = s.minAlertTier == t
-                    FilterChip(
-                        selected = sel,
-                        onClick = { vm.updateSettings { it.copy(minAlertTier = t) } },
-                        label = { Text(lbl, fontSize = 11.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = RaisedSurface,
                             labelColor = TextMuted,
@@ -1462,7 +1428,7 @@ fun InsightsSheetContent(
                                 ins.closeWatchMode ->
                                     "Close-watch mode active (silent — no alert dispatched). Monitoring winter advisories, upstream SW temperatures, and developing radar cells (44+ dBZ / Meso 2+) in your corridor."
                                 else ->
-                                    "No tornado, severe thunderstorm, severe hail (≥1\"), or severe outlook (SLGT+) affecting your pin. ${ins.filteredCount} passing/weak/1-scan cells quietly filtered."
+                                    "No severe thunderstorm, hail (≥1\"), or severe outlook (SLGT+) affecting your pin. ${ins.filteredCount} passing/weak/1-scan cells quietly filtered."
                             }
                             Text(subText, color = TextPrimary.copy(alpha = 0.9f), fontSize = 12.5.sp, lineHeight = 18.sp)
                             Spacer(Modifier.height(10.dp))

@@ -355,24 +355,6 @@ fun GlassDetailDialog(
                     Text(closeButtonText, fontWeight = FontWeight.Bold)
                 }
             }
-
-            // Always-visible top-right blue circle with white X
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
         }
     }
 }

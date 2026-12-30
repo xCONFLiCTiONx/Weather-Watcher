@@ -105,7 +105,6 @@ data class AppSettings(
     val coverageMode: String = "regional", // "regional" or "us"
     val nwsStates: List<String> = StormConstants.DEFAULT_NWS_STATES,
     val minAlertTier: Int = 2,
-    val quietBroadRotation: Boolean = true,
     val backgroundMonitorEnabled: Boolean = true,
     val followGpsEnabled: Boolean = true,
     val soundEnabled: Boolean = true

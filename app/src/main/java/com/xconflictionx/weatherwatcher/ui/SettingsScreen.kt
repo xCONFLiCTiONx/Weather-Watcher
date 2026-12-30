@@ -276,16 +276,12 @@ fun SettingsScreen(
                         dailyReportEnabled = dailyReportEnabled,
                         dailyReportTime = dailyReportTime,
                         stormBackgroundMonitor = stormSettings.backgroundMonitorEnabled,
-                        stormMinTier = stormSettings.minAlertTier,
                         onMasterToggle = { viewModel.updateMasterNotificationsEnabled(it) },
                         onChannelToggle = { channelId, enabled ->
                             viewModel.updateChannelEnabled(channelId, enabled)
                         },
                         onStormMonitorToggle = { enabled ->
                             stormViewModel.updateSettings { it.copy(backgroundMonitorEnabled = enabled) }
-                        },
-                        onStormMinTierChange = { tier ->
-                            stormViewModel.updateSettings { it.copy(minAlertTier = tier) }
                         },
                         onDailyReportTimeClick = { h, m ->
                             TimePickerDialog(context, { _, h2, m2 -> viewModel.updateDailyReportTime(h2, m2) }, h, m, false).show()
@@ -309,10 +305,8 @@ fun SettingsScreen(
                 SettingsSection(title = "Weather Radar & Monitoring", icon = Icons.Default.Radar) {
                     StormTrackerSettingsCard(
                         followGpsEnabled = stormSettings.followGpsEnabled,
-                        quietBroadRotation = stormSettings.quietBroadRotation,
                         coverageMode = stormSettings.coverageMode,
                         onFollowGpsToggle = { on -> stormViewModel.updateSettings { it.copy(followGpsEnabled = on) } },
-                        onQuietRotationToggle = { on -> stormViewModel.updateSettings { it.copy(quietBroadRotation = on) } },
                         onCoverageModeChange = { mode -> stormViewModel.updateSettings { it.copy(coverageMode = mode) } }
                     )
                 }
@@ -360,7 +354,7 @@ fun SettingsScreen(
 
             val groupedHazards = run {
                 val groups = linkedMapOf<String, MutableList<String>>(
-                    "Severe Storms & Tornado" to mutableListOf(),
+                    "Severe Storms" to mutableListOf(),
                     "Flood & Water" to mutableListOf(),
                     "Winter & Cold" to mutableListOf(),
                     "Wind, Heat & Fire" to mutableListOf(),
@@ -371,7 +365,7 @@ fun SettingsScreen(
                     val low = h.lowercase()
                     when {
                         low.contains("tornado") || low.contains("thunderstorm") || low.contains("storm") || low.contains("squall") ->
-                            groups["Severe Storms & Tornado"]!!.add(h)
+                            groups["Severe Storms"]!!.add(h)
                         low.contains("flood") || low.contains("tsunami") || low.contains("hydro") || low.contains("water") || low.contains("boil") ->
                             groups["Flood & Water"]!!.add(h)
                         low.contains("snow") || low.contains("blizzard") || low.contains("winter") || low.contains("ice") || low.contains("freeze") || low.contains("frost") || low.contains("cold") || low.contains("chill") ->
@@ -698,11 +692,9 @@ fun NotificationControlCenter(
     dailyReportEnabled: Boolean,
     dailyReportTime: Pair<Int, Int>,
     stormBackgroundMonitor: Boolean,
-    stormMinTier: Int,
     onMasterToggle: (Boolean) -> Unit,
     onChannelToggle: (String, Boolean) -> Unit,
     onStormMonitorToggle: (Boolean) -> Unit,
-    onStormMinTierChange: (Int) -> Unit,
     onDailyReportTimeClick: (Int, Int) -> Unit,
     onOpenAppNotificationSettings: () -> Unit,
     onOpenChannelSettings: (String) -> Unit,
@@ -874,28 +866,6 @@ fun NotificationControlCenter(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     }
                 }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                Text(
-                    text = "Minimum Auto-Alert Threat Tier",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(1 to "T1 Watch", 2 to "T2 Severe", 3 to "T3 Shelter", 4 to "T4 EF3+").forEach { (tier, label) ->
-                        FilterChip(
-                            selected = stormMinTier == tier,
-                            onClick = { onStormMinTierChange(tier) },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
             }
         }
     }
@@ -959,10 +929,8 @@ private fun NotificationChannelRow(
 @Composable
 fun StormTrackerSettingsCard(
     followGpsEnabled: Boolean,
-    quietBroadRotation: Boolean,
     coverageMode: String,
     onFollowGpsToggle: (Boolean) -> Unit,
-    onQuietRotationToggle: (Boolean) -> Unit,
     onCoverageModeChange: (String) -> Unit
 ) {
     OutlinedCard(
@@ -984,24 +952,6 @@ fun StormTrackerSettingsCard(
                     )
                 }
                 Switch(checked = followGpsEnabled, onCheckedChange = onFollowGpsToggle)
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Filter Weak Rotation Noise", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Quiets broad meso 1–3 and storms passing cleanly away.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = quietBroadRotation, onCheckedChange = onQuietRotationToggle)
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))

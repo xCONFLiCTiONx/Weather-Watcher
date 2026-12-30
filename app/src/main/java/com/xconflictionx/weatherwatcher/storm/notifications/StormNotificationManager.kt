@@ -81,8 +81,8 @@ class StormNotificationManager(
             return null
         }
 
-        if (tier < settings.minAlertTier && source == "live") {
-            if (tier == 0) notifiedTier.remove(locId)
+        if (tier <= 0 && source == "live") {
+            notifiedTier.remove(locId)
             return null
         }
 

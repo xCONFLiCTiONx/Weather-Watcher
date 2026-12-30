@@ -84,7 +84,6 @@ object ThreatEngine {
         spcMcds: List<SpcMcd>,
         spcOutlooks: SpcOutlooks,
         lsrReports: List<LsrReport>,
-        quietBroadRotation: Boolean = true,
         localWeather: LocalWeather? = null,
         surfaceObs: List<SurfaceObservation> = emptyList()
     ): LocationAssessment {

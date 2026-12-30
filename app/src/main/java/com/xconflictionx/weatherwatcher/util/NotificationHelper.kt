@@ -67,13 +67,13 @@ class NotificationHelper(private val context: Context) {
 
         // Storm Tracker Channels
         const val CHANNEL_STORM_WATCH = "storm_tier_watch"
-        const val CHANNEL_STORM_WATCH_NAME = "Storm Watch & Advisories (Tier 1)"
+        const val CHANNEL_STORM_WATCH_NAME = "Storm Watch & Advisories"
 
         const val CHANNEL_STORM_WARNING = "storm_tier_warning"
-        const val CHANNEL_STORM_WARNING_NAME = "Approaching Severe Alerts (Tier 2)"
+        const val CHANNEL_STORM_WARNING_NAME = "Approaching Severe Alerts"
 
         const val CHANNEL_STORM_EMERGENCY = "storm_tier_emergency"
-        const val CHANNEL_STORM_EMERGENCY_NAME = "Severe Emergency Alerts (Tier 3–4)"
+        const val CHANNEL_STORM_EMERGENCY_NAME = "Severe Emergency Alerts"
 
         const val CHANNEL_STORM_MONITOR = "storm_monitor_service"
         const val CHANNEL_STORM_MONITOR_NAME = "24/7 Storm Monitor (Ongoing Status)"
@@ -165,21 +165,21 @@ class NotificationHelper(private val context: Context) {
                 id = CHANNEL_STORM_EMERGENCY,
                 groupId = GROUP_STORM_TRACKER,
                 name = CHANNEL_STORM_EMERGENCY_NAME,
-                description = "Official NWS extreme weather warnings and urgent severe alerts (Tier 3–4).",
+                description = "Official NWS extreme weather warnings and urgent severe alerts.",
                 importance = NotificationManager.IMPORTANCE_HIGH
             ),
             NotificationChannelMeta(
                 id = CHANNEL_STORM_WARNING,
                 groupId = GROUP_STORM_TRACKER,
                 name = CHANNEL_STORM_WARNING_NAME,
-                description = "Approaching severe thunderstorms, hail, or shelter alerts (Tier 2).",
+                description = "Approaching severe thunderstorms, hail, or high wind alerts.",
                 importance = NotificationManager.IMPORTANCE_HIGH
             ),
             NotificationChannelMeta(
                 id = CHANNEL_STORM_WATCH,
                 groupId = GROUP_STORM_TRACKER,
                 name = CHANNEL_STORM_WATCH_NAME,
-                description = "Regional storm watches, mesoscale discussions, and early advisories (Tier 1).",
+                description = "Regional storm watches, mesoscale discussions, and early advisories.",
                 importance = NotificationManager.IMPORTANCE_DEFAULT
             ),
             NotificationChannelMeta(

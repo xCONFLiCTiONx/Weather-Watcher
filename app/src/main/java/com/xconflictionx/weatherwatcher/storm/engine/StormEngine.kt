@@ -382,7 +382,6 @@ class StormEngine(
                 spcMcds = curMcds,
                 spcOutlooks = curOutlooks,
                 lsrReports = curLsrs,
-                quietBroadRotation = settings.quietBroadRotation,
                 localWeather = curWeather[loc.id],
                 surfaceObs = curSurfaceObs
             )
