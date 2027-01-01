@@ -1,8 +1,5 @@
-[CmdletBinding()]
 param(
-    [ValidateSet('Release', 'Debug')]
-    [string]$Configuration = 'Release',
-
+    [switch]$Debug,
     [switch]$Clean,
     [switch]$BuildOnly,
     [switch]$Install,
@@ -17,6 +14,7 @@ Clear-Host
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$Configuration = if ($Debug) { 'Debug' } else { 'Release' }
 
 $AppId = 'com.xconflictionx.weatherwatcher'
 $MainActivity = "$AppId/.MainActivity"
